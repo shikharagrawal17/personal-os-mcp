@@ -3,198 +3,995 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>PersonalOS — Gemini MCP Connector</title>
+  <title>PersonalOS — Private MCP Connector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=Fragment+Mono:ital@0;1&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet"/>
   <style>
     :root {
-      --bg: #0b1120;
-      --surface: #111827;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --good: #10b981;
-      --warn: #f59e0b;
-      --bad: #ef4444;
+      --canvas: #f8f6f3;
+      --stone: #ebe9e4;
+      --stone-hover: #e2dfd8;
+      --charcoal: #2a3132;
+      --dark-card: #252a2c;
+      --navy: #001666;
+      --muted: #5f6566;
+      --orange: #ff5900;
+      --orange-hover: #e55000;
+      --ice: #cadcfc;
+      --periwinkle: #d5e3fc;
+      --good: #0f766e;
+      --warn: #d97706;
+      --bad: #dc2626;
+      --serif: "Libre Baskerville", Georgia, serif;
+      --sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: "Fragment Mono", ui-monospace, SFMono-Regular, monospace;
     }
+
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
-    header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
-    .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #1e3a8a; color: #93c5fd; }
-    .auth-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    input, select, textarea { background: #0f172a; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
-    button { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; font-size: 13px; }
-    button:hover { background: var(--accent-hover); }
-    button.secondary { background: #334155; }
-    nav { display: flex; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--border); overflow-x: auto; }
-    nav button { background: transparent; color: var(--muted); border: 1px solid transparent; }
-    nav button.active { background: var(--card); color: var(--text); border-color: var(--border); }
-    main { max-width: 1120px; margin: 20px auto; padding: 0 20px; }
-    .banner { margin-bottom: 16px; padding: 10px 14px; border-radius: 10px; font-size: 13px; background: #1e293b; border: 1px solid var(--border); color: var(--muted); }
-    .banner.ok { border-color: #065f46; background: #064e3b55; color: #6ee7b7; }
-    .banner.err { border-color: #7f1d1d; background: #7f1d1d55; color: #fca5a5; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
-    h2 { margin: 0 0 12px; font-size: 16px; }
-    .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #293548; gap: 12px; }
-    .row:last-child { border-bottom: none; }
-    .muted { color: var(--muted); font-size: 12px; }
-    .form-grid { display: grid; gap: 8px; margin-bottom: 12px; }
-    pre { background: #0f172a; border: 1px solid var(--border); padding: 12px; border-radius: 10px; overflow-x: auto; font-size: 12px; line-height: 1.5; }
-    .hidden { display: none; }
-    .amt-debit { color: #fca5a5; font-weight: 600; }
-    .amt-credit { color: #6ee7b7; font-weight: 600; }
-    .bar-wrap { width: 100%; height: 6px; background: #0f172a; border-radius: 999px; overflow: hidden; margin-top: 6px; }
-    .bar-fill { height: 100%; background: var(--good); border-radius: 999px; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--charcoal);
+      font-family: var(--sans);
+      font-size: 16px;
+      line-height: 1.45;
+      letter-spacing: -0.01em;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Editorial Top Nav */
+    .topbar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      min-height: 84px;
+      padding: 16px 0;
+      gap: 16px;
+    }
+
+    .nav-group {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .nav-group.right {
+      justify-content: flex-end;
+    }
+
+    .nav-link {
+      background: transparent;
+      border: none;
+      padding: 4px 0;
+      font-family: var(--sans);
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+
+    .nav-link:hover,
+    .nav-link.active {
+      color: var(--navy);
+    }
+
+    .wordmark {
+      font-family: var(--serif);
+      font-size: 23px;
+      line-height: 1.05;
+      color: var(--orange);
+      text-align: left;
+      user-select: none;
+      text-decoration: none;
+      display: inline-block;
+    }
+
+    .wordmark .italic-indent {
+      display: block;
+      font-style: italic;
+      padding-left: 16px;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--periwinkle);
+      color: var(--navy);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 12px;
+      border-radius: 99px;
+      font-family: var(--mono);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 99px;
+      background: var(--orange);
+    }
+
+    .status-dot.online {
+      background: var(--good);
+    }
+
+    /* Hero */
+    .hero {
+      text-align: center;
+      padding: 36px 0 28px;
+      position: relative;
+    }
+
+    .arc-wrap {
+      display: flex;
+      justify-content: center;
+      margin-bottom: -6px;
+    }
+
+    .hero h1 {
+      margin: 0 auto 14px;
+      max-width: 760px;
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(38px, 6vw, 68px);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      color: var(--navy);
+    }
+
+    .hero-sub {
+      margin: 0 auto 24px;
+      max-width: 560px;
+      font-size: 19px;
+      line-height: 1.35;
+      letter-spacing: -0.01em;
+      color: var(--muted);
+    }
+
+    /* Auth Bar */
+    .connect-bar {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: var(--stone);
+      padding: 8px 10px;
+      border-radius: 99px;
+      max-width: 100%;
+    }
+
+    .connect-bar input {
+      background: var(--canvas);
+      border: 1px solid transparent;
+      border-radius: 99px;
+      padding: 10px 16px;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--charcoal);
+      width: 240px;
+      outline: none;
+    }
+
+    .connect-bar input:focus {
+      border-color: var(--navy);
+    }
+
+    .btn-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 44px;
+      padding: 0 22px;
+      border-radius: 99px;
+      border: none;
+      background: var(--orange);
+      color: var(--canvas);
+      font-family: var(--sans);
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+
+    .btn-pill:hover {
+      background: var(--orange-hover);
+    }
+
+    .btn-pill.dark {
+      background: var(--charcoal);
+      color: var(--canvas);
+    }
+
+    .btn-pill.dark:hover {
+      background: var(--navy);
+    }
+
+    .btn-pill.stone {
+      background: var(--stone);
+      color: var(--charcoal);
+    }
+
+    .btn-pill.stone:hover {
+      background: var(--stone-hover);
+    }
+
+    .btn-pill.sm {
+      height: 34px;
+      padding: 0 14px;
+      font-size: 13px;
+    }
+
+    /* Filter Tabs */
+    .tabs {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 22px 0 18px;
+    }
+
+    .tab-btn {
+      height: 40px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: none;
+      background: var(--stone);
+      color: var(--charcoal);
+      font-family: var(--sans);
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      background: var(--stone-hover);
+    }
+
+    .tab-btn.active {
+      background: var(--charcoal);
+      color: var(--canvas);
+    }
+
+    /* Status Banner */
+    .banner {
+      max-width: 780px;
+      margin: 0 auto 28px;
+      padding: 12px 18px;
+      border-radius: 14px;
+      background: var(--stone);
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      font-family: var(--mono);
+    }
+
+    .banner.ok {
+      background: var(--periwinkle);
+      color: var(--navy);
+    }
+
+    .banner.err {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    /* Section Header */
+    .sec-head {
+      text-align: center;
+      margin: 20px 0 24px;
+    }
+
+    .sec-icon {
+      display: inline-flex;
+      margin-bottom: 8px;
+    }
+
+    .micro-label {
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.21em;
+      color: var(--muted);
+      margin: 0 0 8px;
+    }
+
+    .sec-head h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(28px, 4vw, 44px);
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+      color: var(--navy);
+    }
+
+    /* Floating Metric Pills */
+    .pill-cloud {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin: 0 auto 28px;
+      max-width: 780px;
+    }
+
+    .stat-pill {
+      background: var(--periwinkle);
+      color: var(--navy);
+      padding: 8px 16px;
+      border-radius: 99px;
+      font-size: 14px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stat-pill strong {
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    /* 2-Column Editorial Bento Cards */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--stone);
+      border: 1px solid var(--stone);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card.full {
+      grid-column: 1 / -1;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-family: var(--sans);
+      font-size: 26px;
+      font-weight: 500;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+      color: var(--charcoal);
+    }
+
+    .card-desc {
+      margin: 4px 0 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .circle-arrow {
+      width: 34px;
+      height: 34px;
+      border-radius: 99px;
+      background: var(--charcoal);
+      color: var(--canvas);
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      font-size: 15px;
+      transition: background 0.15s ease;
+    }
+
+    .circle-arrow:hover {
+      background: var(--orange);
+    }
+
+    /* Rows & Lists */
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .item-bar {
+      background: var(--canvas);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .item-bar.col {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .item-title {
+      font-weight: 500;
+      color: var(--charcoal);
+      font-size: 15px;
+    }
+
+    .item-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .tag-pill {
+      background: var(--charcoal);
+      color: var(--canvas);
+      border-radius: 20px;
+      padding: 4px 12px 5px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .amt-debit {
+      font-family: var(--mono);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--orange);
+      white-space: nowrap;
+    }
+
+    .amt-credit {
+      font-family: var(--mono);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--good);
+      white-space: nowrap;
+    }
+
+    .bar-wrap {
+      width: 100%;
+      height: 7px;
+      background: var(--stone);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--navy);
+      border-radius: 99px;
+    }
+
     .bar-fill.warn { background: var(--warn); }
-    .bar-fill.bad { background: var(--bad); }
+    .bar-fill.bad { background: var(--orange); }
+
+    /* Forms */
+    .form-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    .field {
+      width: 100%;
+      background: var(--canvas);
+      color: var(--charcoal);
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-family: var(--sans);
+      font-size: 14px;
+      outline: none;
+    }
+
+    .field:focus {
+      border-color: var(--navy);
+    }
+
+    textarea.field {
+      resize: vertical;
+      min-height: 96px;
+    }
+
+    /* Dark Anchor Feature Card */
+    .dark-anchor {
+      margin-top: 28px;
+      background: var(--dark-card);
+      color: var(--stone);
+      border-radius: 24px;
+      padding: 44px 28px;
+      position: relative;
+      overflow: hidden;
+      background-image:
+        linear-gradient(to right, rgba(235, 233, 228, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(235, 233, 228, 0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    .dark-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      text-align: center;
+      position: relative;
+      z-index: 1;
+    }
+
+    .dark-anchor h2 {
+      margin: 0 0 12px;
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(28px, 4vw, 44px);
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+      color: var(--ice);
+    }
+
+    .dark-anchor p {
+      margin: 0 auto 20px;
+      max-width: 520px;
+      color: var(--stone);
+      opacity: 0.9;
+      font-size: 15px;
+    }
+
+    pre.code-block {
+      text-align: left;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(235, 233, 228, 0.14);
+      color: var(--ice);
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.55;
+      overflow-x: auto;
+      margin: 12px 0;
+    }
+
+    /* Accordion / Info Rows */
+    .info-stack {
+      max-width: 640px;
+      margin: 24px auto 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .info-row {
+      background: var(--stone);
+      border-radius: 16px;
+      padding: 18px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .info-row span:first-child {
+      font-weight: 500;
+      color: var(--charcoal);
+    }
+
+    .info-row code {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Footer */
+    footer {
+      text-align: center;
+      padding: 48px 24px 40px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    footer .wordmark {
+      font-size: 20px;
+      margin-bottom: 10px;
+    }
+
+    .hidden { display: none !important; }
+    .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
+
+    @media (max-width: 780px) {
+      .topbar {
+        grid-template-columns: 1fr;
+        justify-items: center;
+        text-align: center;
+      }
+      .nav-group, .nav-group.right {
+        justify-content: center;
+      }
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .connect-bar {
+        border-radius: 20px;
+        width: 100%;
+      }
+      .connect-bar input {
+        width: 100%;
+      }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">PersonalOS <span class="pill" id="health-pill">Checking...</span></div>
-    <div class="auth-bar">
-      <input id="api-token" type="password" placeholder="API_BEARER_TOKEN" style="width:220px"/>
-      <button onclick="saveToken()">Connect</button>
-      <button class="secondary" onclick="loadAll()">Refresh</button>
+  <div class="container">
+    <header class="topbar">
+      <div class="nav-group">
+        <button class="nav-link active" data-tab="overview" onclick="showTab('overview')">Overview</button>
+        <button class="nav-link" data-tab="expenses" onclick="showTab('expenses')">Expenses</button>
+        <button class="nav-link" data-tab="reminders" onclick="showTab('reminders')">Reminders</button>
+      </div>
+
+      <a class="wordmark" href="#top" onclick="showTab('overview'); return false;">
+        Personal
+        <span class="italic-indent">OS</span>
+      </a>
+
+      <div class="nav-group right">
+        <button class="nav-link" data-tab="notes" onclick="showTab('notes')">Notes</button>
+        <button class="nav-link" data-tab="habits" onclick="showTab('habits')">Habits</button>
+        <button class="nav-link" data-tab="gemini" onclick="showTab('gemini')">Connect</button>
+        <span class="status-chip"><span class="status-dot" id="health-dot"></span><span id="health-pill">Checking</span></span>
+      </div>
+    </header>
+
+    <section class="hero" id="top">
+      <div class="arc-wrap">
+        <svg width="210" height="44" viewBox="0 0 210 44" aria-hidden="true">
+          <defs>
+            <path id="hero-arc" d="M 15,38 Q 105,4 195,38"/>
+          </defs>
+          <text fill="#5f6566" font-family="DM Sans, sans-serif" font-size="12" font-weight="500" letter-spacing="0.06em">
+            <textPath href="#hero-arc" startOffset="50%" text-anchor="middle">This is PersonalOS</textPath>
+          </text>
+        </svg>
+      </div>
+
+      <h1>Money, memory, and daily momentum.</h1>
+      <p class="hero-sub">A private StreamableHTTP MCP connector for Gemini — tracking expenses, budgets, reminders, notes, and habits.</p>
+
+      <div class="connect-bar">
+        <input id="api-token" type="password" placeholder="Paste API_BEARER_TOKEN"/>
+        <button class="btn-pill" onclick="saveToken()">Connect ↗</button>
+        <button class="btn-pill stone" onclick="loadAll()">Refresh</button>
+      </div>
+    </section>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="overview" onclick="showTab('overview')">Overview</button>
+      <button class="tab-btn" data-tab="expenses" onclick="showTab('expenses')">Expenses &amp; Budgets</button>
+      <button class="tab-btn" data-tab="reminders" onclick="showTab('reminders')">Reminders</button>
+      <button class="tab-btn" data-tab="notes" onclick="showTab('notes')">Second Brain</button>
+      <button class="tab-btn" data-tab="habits" onclick="showTab('habits')">Habits</button>
+      <button class="tab-btn" data-tab="gemini" onclick="showTab('gemini')">Gemini Setup</button>
     </div>
-  </header>
 
-  <nav>
-    <button class="active" onclick="showTab('overview', this)">Overview</button>
-    <button onclick="showTab('expenses', this)">Expenses &amp; Budgets</button>
-    <button onclick="showTab('reminders', this)">Reminders</button>
-    <button onclick="showTab('notes', this)">Notes</button>
-    <button onclick="showTab('habits', this)">Habits</button>
-    <button onclick="showTab('gemini', this)">Connect to Gemini</button>
-  </nav>
+    <div id="status-banner" class="banner">Enter your API_BEARER_TOKEN above to sync live records.</div>
 
-  <main>
-    <div id="status-banner" class="banner">Enter your <code>API_BEARER_TOKEN</code> above and click Connect to load your live data.</div>
+    <!-- OVERVIEW TAB -->
+    <section id="tab-overview">
+      <div class="sec-head">
+        <div class="sec-icon">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect x="6" y="8" width="24" height="20" rx="5" stroke="#001666" stroke-width="2"/>
+            <path d="M12 16H24M12 21H19" stroke="#001666" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="26" cy="11" r="4" fill="#ff5900"/>
+          </svg>
+        </div>
+        <p class="micro-label">Live Snapshot</p>
+        <h2>Everything in motion</h2>
+      </div>
 
-    <section id="tab-overview" class="grid">
-      <div class="card">
-        <h2>Budgets (This Month)</h2>
-        <div id="overview-budgets" class="muted">Waiting for connection...</div>
+      <div class="pill-cloud">
+        <span class="stat-pill">Budgets <strong id="count-budgets">0</strong></span>
+        <span class="stat-pill">Transactions <strong id="count-tx">0</strong></span>
+        <span class="stat-pill">Reminders <strong id="count-rem">0</strong></span>
+        <span class="stat-pill">Notes <strong id="count-notes">0</strong></span>
+        <span class="stat-pill">Habits <strong id="count-hab">0</strong></span>
       </div>
-      <div class="card">
-        <h2>Recent Transactions</h2>
-        <div id="overview-tx" class="muted">Waiting for connection...</div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Budgets</h3>
+              <p class="card-desc">Monthly limits synced from Gemini &amp; dashboard</p>
+            </div>
+            <button class="circle-arrow" title="Open Expenses & Budgets" onclick="showTab('expenses')">→</button>
+          </div>
+          <div id="overview-budgets" class="stack"><div class="empty">Waiting for connection...</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Transactions</h3>
+              <p class="card-desc">Recent UPI, bank &amp; manual entries</p>
+            </div>
+            <button class="circle-arrow" title="Open Expenses & Budgets" onclick="showTab('expenses')">→</button>
+          </div>
+          <div id="overview-tx" class="stack"><div class="empty">Waiting for connection...</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Reminders</h3>
+              <p class="card-desc">Upcoming tasks &amp; recurring due dates</p>
+            </div>
+            <button class="circle-arrow" title="Open Reminders" onclick="showTab('reminders')">→</button>
+          </div>
+          <div id="overview-rem" class="stack"><div class="empty">Waiting for connection...</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Notes &amp; Habits</h3>
+              <p class="card-desc">Pinned thoughts and daily consistency</p>
+            </div>
+            <button class="circle-arrow" title="Open Notes" onclick="showTab('notes')">→</button>
+          </div>
+          <div id="overview-notes" class="stack"><div class="empty">Waiting for connection...</div></div>
+          <div id="overview-hab" class="stack"></div>
+        </div>
       </div>
-      <div class="card">
-        <h2>Upcoming Reminders</h2>
-        <div id="overview-rem" class="muted">Waiting for connection...</div>
-      </div>
-      <div class="card">
-        <h2>Recent Notes</h2>
-        <div id="overview-notes" class="muted">Waiting for connection...</div>
-      </div>
-      <div class="card">
-        <h2>Today's Habits</h2>
-        <div id="overview-hab" class="muted">Waiting for connection...</div>
+
+      <div class="dark-anchor">
+        <div class="dark-inner">
+          <div class="sec-icon">
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M16 4L19.5 12.5L28 16L19.5 19.5L16 28L12.5 19.5L4 16L12.5 12.5L16 4Z" stroke="#cadcfc" stroke-width="1.8"/>
+              <circle cx="16" cy="16" r="3" fill="#ff5900"/>
+            </svg>
+          </div>
+          <h2>Connected to Gemini</h2>
+          <p>Your PersonalOS server exposes 15 MCP tools over StreamableHTTP with OAuth 2.1 for gemini.google.com and Bearer auth for Gemini CLI.</p>
+          <button class="btn-pill" onclick="showTab('gemini')">View Connection Endpoints ↗</button>
+        </div>
       </div>
     </section>
 
-    <section id="tab-expenses" class="grid hidden">
-      <div class="card">
-        <h2>Set Monthly Budget</h2>
-        <div class="form-grid">
-          <input id="bud-category" placeholder="Category (e.g. Food & Dining)"/>
-          <input id="bud-limit" type="number" step="0.01" placeholder="Monthly limit"/>
-          <button onclick="saveBudget()">Save Budget</button>
-        </div>
-        <h2 style="margin-top:18px">Budget Status</h2>
-        <div id="budget-list" class="muted">No budgets loaded.</div>
+    <!-- EXPENSES & BUDGETS TAB -->
+    <section id="tab-expenses" class="hidden">
+      <div class="sec-head">
+        <p class="micro-label">Finance Engine</p>
+        <h2>Expenses &amp; Budgets</h2>
       </div>
-      <div class="card">
-        <h2>Add Transaction</h2>
-        <div class="form-grid">
-          <input id="tx-amount" type="number" step="0.01" placeholder="Amount"/>
-          <input id="tx-merchant" placeholder="Merchant (e.g. Swiggy, Uber)"/>
-          <input id="tx-category" placeholder="Category (blank = auto-detect)"/>
-          <select id="tx-direction"><option value="debit">Debit</option><option value="credit">Credit</option></select>
-          <button onclick="addTx()">Save Transaction</button>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Set Budget</h3>
+              <p class="card-desc">Define monthly spending limits by category</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <input id="bud-category" class="field" placeholder="Category (e.g. Food & Dining)"/>
+            <input id="bud-limit" class="field" type="number" step="0.01" placeholder="Monthly limit"/>
+            <button class="btn-pill" onclick="saveBudget()">Save Budget ↗</button>
+          </div>
+          <div id="budget-list" class="stack"><div class="empty">No budgets loaded.</div></div>
         </div>
-      </div>
-      <div class="card">
-        <h2>Transactions</h2>
-        <div id="tx-list" class="muted">No data loaded.</div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Add Transaction</h3>
+              <p class="card-desc">Blank category auto-detects from merchant</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <input id="tx-amount" class="field" type="number" step="0.01" placeholder="Amount"/>
+            <input id="tx-merchant" class="field" placeholder="Merchant (e.g. Swiggy, Uber)"/>
+            <input id="tx-category" class="field" placeholder="Category (optional)"/>
+            <select id="tx-direction" class="field">
+              <option value="debit">Debit (Expense)</option>
+              <option value="credit">Credit (Income / Refund)</option>
+            </select>
+            <button class="btn-pill dark" onclick="addTx()">Save Transaction ↗</button>
+          </div>
+        </div>
+
+        <div class="card full">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">All Transactions</h3>
+              <p class="card-desc">Sorted newest first</p>
+            </div>
+          </div>
+          <div id="tx-list" class="stack"><div class="empty">No transactions loaded.</div></div>
+        </div>
       </div>
     </section>
 
-    <section id="tab-reminders" class="grid hidden">
-      <div class="card">
-        <h2>New Reminder</h2>
-        <div class="form-grid">
-          <input id="rem-title" placeholder="Reminder title"/>
-          <input id="rem-due" type="datetime-local"/>
-          <select id="rem-rec"><option value="">One-time</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
-          <input id="rem-notes" placeholder="Notes (optional)"/>
-          <button onclick="addRem()">Create Reminder</button>
-        </div>
-      </div>
-      <div class="card">
+    <!-- REMINDERS TAB -->
+    <section id="tab-reminders" class="hidden">
+      <div class="sec-head">
+        <p class="micro-label">Schedule &amp; Recurrence</p>
         <h2>Active Reminders</h2>
-        <div id="rem-list" class="muted">No data loaded.</div>
       </div>
-    </section>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">New Reminder</h3>
+              <p class="card-desc">Supports daily, weekly, and monthly repeats</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <input id="rem-title" class="field" placeholder="Reminder title"/>
+            <input id="rem-due" class="field" type="datetime-local"/>
+            <select id="rem-rec" class="field">
+              <option value="">One-time</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+            <input id="rem-notes" class="field" placeholder="Notes (optional)"/>
+            <button class="btn-pill" onclick="addRem()">Create Reminder ↗</button>
+          </div>
+        </div>
 
-    <section id="tab-notes" class="grid hidden">
-      <div class="card">
-        <h2>Save Note</h2>
-        <div class="form-grid">
-          <input id="note-title" placeholder="Title"/>
-          <textarea id="note-content" rows="4" placeholder="Note content..."></textarea>
-          <input id="note-tags" placeholder="Tags (comma-separated)"/>
-          <button onclick="addNote()">Save Note</button>
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Queue</h3>
+              <p class="card-desc">Tap Done to complete or advance recurring items</p>
+            </div>
+          </div>
+          <div id="rem-list" class="stack"><div class="empty">No reminders loaded.</div></div>
         </div>
       </div>
-      <div class="card">
-        <h2>Second Brain Notes</h2>
-        <div id="note-list" class="muted">No data loaded.</div>
-      </div>
     </section>
 
-    <section id="tab-habits" class="grid hidden">
-      <div class="card">
-        <h2>Log Habit</h2>
-        <div class="form-grid">
-          <input id="hab-name" placeholder="Habit name (e.g. Water, Reading)"/>
-          <input id="hab-count" type="number" value="1" placeholder="Count"/>
-          <input id="hab-target" type="number" value="1" placeholder="Daily target"/>
-          <input id="hab-unit" value="times" placeholder="Unit"/>
-          <button onclick="logHab()">Log Today</button>
+    <!-- NOTES TAB -->
+    <section id="tab-notes" class="hidden">
+      <div class="sec-head">
+        <p class="micro-label">Second Brain</p>
+        <h2>Personal Notes</h2>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Save Note</h3>
+              <p class="card-desc">Searchable from Gemini via search_notes</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <input id="note-title" class="field" placeholder="Title"/>
+            <textarea id="note-content" class="field" placeholder="Write a note, snippet, or reference..."></textarea>
+            <input id="note-tags" class="field" placeholder="Tags (comma-separated)"/>
+            <button class="btn-pill" onclick="addNote()">Save Note ↗</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Saved Vault</h3>
+              <p class="card-desc">Pinned and recent entries</p>
+            </div>
+          </div>
+          <div id="note-list" class="stack"><div class="empty">No notes loaded.</div></div>
         </div>
       </div>
-      <div class="card">
-        <h2>Habits</h2>
-        <div id="hab-list" class="muted">No data loaded.</div>
+    </section>
+
+    <!-- HABITS TAB -->
+    <section id="tab-habits" class="hidden">
+      <div class="sec-head">
+        <p class="micro-label">Consistency</p>
+        <h2>Daily Habits</h2>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Log Progress</h3>
+              <p class="card-desc">Creates new habits automatically on first log</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <input id="hab-name" class="field" placeholder="Habit name (e.g. Water, Reading)"/>
+            <input id="hab-count" class="field" type="number" value="1" placeholder="Count"/>
+            <input id="hab-target" class="field" type="number" value="1" placeholder="Daily target"/>
+            <input id="hab-unit" class="field" value="times" placeholder="Unit"/>
+            <button class="btn-pill" onclick="logHab()">Log Today ↗</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Today's Progress</h3>
+              <p class="card-desc">Tracked targets</p>
+            </div>
+          </div>
+          <div id="hab-list" class="stack"><div class="empty">No habits loaded.</div></div>
+        </div>
       </div>
     </section>
 
-    <section id="tab-gemini" class="grid hidden">
-      <div class="card">
-        <h2>1. Gemini Web / Mobile (Custom Apps)</h2>
-        <p class="muted">Requires a public HTTPS URL and OAuth 2.1.</p>
-        <pre id="gemini-web-info"></pre>
-        <p class="muted">Steps: Open <strong>gemini.google.com</strong> → Settings → Connected Apps → Custom Apps → Add MCP URL above → Approve using your <code>OAUTH_ADMIN_PASSCODE</code>.</p>
+    <!-- GEMINI SETUP TAB -->
+    <section id="tab-gemini" class="hidden">
+      <div class="dark-anchor" style="margin-top: 8px;">
+        <div class="dark-inner">
+          <h2>Connect to Gemini</h2>
+          <p>Use the StreamableHTTP MCP endpoint below in Gemini Web/Mobile Custom Apps (OAuth 2.1) or Gemini CLI (Bearer token).</p>
+          <pre id="gemini-web-info" class="code-block"></pre>
+          <pre id="gemini-cli-info" class="code-block"></pre>
+        </div>
       </div>
-      <div class="card">
-        <h2>2. Gemini CLI</h2>
-        <p class="muted">Uses your static <code>MCP_BEARER_TOKEN</code>.</p>
-        <pre id="gemini-cli-info"></pre>
+
+      <div class="info-stack">
+        <div class="info-row">
+          <span>Gemini Web &amp; Mobile</span>
+          <code>Settings → Connected Apps → Custom Apps</code>
+        </div>
+        <div class="info-row">
+          <span>OAuth Consent Passcode</span>
+          <code>OAUTH_ADMIN_PASSCODE (Render Env)</code>
+        </div>
+        <div class="info-row">
+          <span>Android Companion Ingest</span>
+          <code id="android-ingest-url">/v1/ingest/notification</code>
+        </div>
       </div>
     </section>
-  </main>
+
+    <footer>
+      <div class="wordmark">
+        Personal
+        <span class="italic-indent">OS</span>
+      </div>
+      <div>Private MCP Connector · FastAPI + PostgreSQL + StreamableHTTP</div>
+    </footer>
+  </div>
 
   <script>
     const originUrl = window.location.origin;
     document.getElementById("gemini-web-info").textContent =
-      `MCP Server URL:\n${originUrl}/mcp\n\nOAuth Metadata:\n${originUrl}/.well-known/oauth-authorization-server`;
+      `Gemini Custom App MCP URL:\n${originUrl}/mcp\n\nOAuth 2.1 Discovery:\n${originUrl}/.well-known/oauth-authorization-server`;
     document.getElementById("gemini-cli-info").textContent =
       `gemini mcp add --transport http \\\n  --header "Authorization: Bearer YOUR_MCP_BEARER_TOKEN" \\\n  personal-os ${originUrl}/mcp --scope user`;
+    document.getElementById("android-ingest-url").textContent = `${originUrl}/v1/ingest/notification`;
 
     const tokenInput = document.getElementById("api-token");
     tokenInput.value = localStorage.getItem("personalos_api_token") || "";
@@ -216,12 +1013,17 @@
       loadAll();
     }
 
-    function showTab(name, btn) {
-      document.querySelectorAll("main > section").forEach(s => s.classList.add("hidden"));
-      document.getElementById("tab-" + name).classList.remove("hidden");
-      document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      loadAll();
+    function showTab(name) {
+      ["overview", "expenses", "reminders", "notes", "habits", "gemini"].forEach(id => {
+        const el = document.getElementById("tab-" + id);
+        if (el) el.classList.toggle("hidden", id !== name);
+      });
+      document.querySelectorAll("[data-tab]").forEach(btn => {
+        btn.classList.toggle("active", btn.getAttribute("data-tab") === name);
+      });
+      if (localStorage.getItem("personalos_api_token")) {
+        loadAll();
+      }
     }
 
     async function api(path, opts = {}) {
@@ -243,31 +1045,32 @@
 
     async function checkHealth() {
       const pill = document.getElementById("health-pill");
+      const dot = document.getElementById("health-dot");
       try {
         const res = await fetch("/health");
         if (!res.ok) throw new Error();
         pill.textContent = "Online";
-        pill.style.background = "#064e3b";
-        pill.style.color = "#6ee7b7";
+        dot.classList.add("online");
       } catch {
         pill.textContent = "Offline";
+        dot.classList.remove("online");
       }
     }
 
     function renderBudgetHtml(budgetData) {
       const list = (budgetData && budgetData.budgets) || [];
-      if (!list.length) return "<div class='muted'>No budgets configured yet.</div>";
+      if (!list.length) return "<div class='empty'>No budgets configured yet.</div>";
       return list.map(b => {
         const pct = Math.min(Number(b.percent_used || 0), 100);
         const cls = b.over_budget ? "bad" : pct >= 80 ? "warn" : "";
         return `
-          <div class="row" style="display:block">
-            <div style="display:flex;justify-content:space-between;gap:12px">
-              <strong>${esc(b.category)}</strong>
-              <span>${esc(b.currency)} ${esc(b.spent)} / ${esc(b.limit)} (${esc(b.percent_used)}%)</span>
+          <div class="item-bar col">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+              <span class="item-title">${esc(b.category)}</span>
+              <span class="amt-credit" style="color:var(--navy)">${esc(b.currency)} ${esc(b.spent)} / ${esc(b.limit)}</span>
             </div>
             <div class="bar-wrap"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div>
-            <div class="muted" style="margin-top:4px">Remaining: ${esc(b.currency)} ${esc(b.remaining)}</div>
+            <div class="item-meta">${esc(b.percent_used)}% used · Remaining: ${esc(b.currency)} ${esc(b.remaining)}</div>
           </div>
         `;
       }).join("");
@@ -284,37 +1087,74 @@
           api("/v1/habits")
         ]);
 
+        document.getElementById("count-budgets").textContent = budStatus.budgets.length;
+        document.getElementById("count-tx").textContent = txs.length;
+        document.getElementById("count-rem").textContent = rems.length;
+        document.getElementById("count-notes").textContent = notes.length;
+        document.getElementById("count-hab").textContent = habs.length;
+
         const budHtml = renderBudgetHtml(budStatus);
         document.getElementById("overview-budgets").innerHTML = budHtml;
         document.getElementById("budget-list").innerHTML = budHtml;
 
-        const txHtml = txs.length ? txs.map(t =>
-          `<div class="row"><div><div>${esc(t.merchant)}</div><div class="muted">${esc(t.category)} · ${new Date(t.occurred_at).toLocaleString()}</div></div><div class="amt-${esc(t.direction)}">${t.direction === 'credit' ? '+' : '-'}${esc(t.currency)} ${esc(t.amount)}</div></div>`
-        ).join("") : "<div class='muted'>No transactions yet.</div>";
-        document.getElementById("overview-tx").innerHTML = txHtml;
+        const txHtml = txs.length ? txs.map(t => `
+          <div class="item-bar">
+            <div>
+              <div class="item-title">${esc(t.merchant)}</div>
+              <div class="item-meta">${new Date(t.occurred_at).toLocaleString()}</div>
+              <div class="tag-row"><span class="tag-pill">${esc(t.category)}</span></div>
+            </div>
+            <div class="amt-${esc(t.direction)}">${t.direction === 'credit' ? '+' : '-'}${esc(t.currency)} ${esc(t.amount)}</div>
+          </div>
+        `).join("") : "<div class='empty'>No transactions yet.</div>";
+        document.getElementById("overview-tx").innerHTML = txs.length ? txs.slice(0, 4).map(t => `
+          <div class="item-bar">
+            <div>
+              <div class="item-title">${esc(t.merchant)}</div>
+              <div class="item-meta">${esc(t.category)}</div>
+            </div>
+            <div class="amt-${esc(t.direction)}">${t.direction === 'credit' ? '+' : '-'}${esc(t.currency)} ${esc(t.amount)}</div>
+          </div>
+        `).join("") : "<div class='empty'>No transactions yet.</div>";
         document.getElementById("tx-list").innerHTML = txHtml;
 
-        const remHtml = rems.length ? rems.map(r =>
-          `<div class="row"><div><div>${esc(r.title)}</div><div class="muted">${new Date(r.due_at).toLocaleString()}${r.recurrence ? ' · ' + esc(r.recurrence) : ''}</div></div><button class="secondary" onclick="doneRem(${Number(r.id)})">Done</button></div>`
-        ).join("") : "<div class='muted'>No active reminders.</div>";
+        const remHtml = rems.length ? rems.map(r => `
+          <div class="item-bar">
+            <div>
+              <div class="item-title">${esc(r.title)}</div>
+              <div class="item-meta">${new Date(r.due_at).toLocaleString()}${r.recurrence ? ' · ' + esc(r.recurrence) : ''}</div>
+            </div>
+            <button class="btn-pill dark sm" onclick="doneRem(${Number(r.id)})">Done</button>
+          </div>
+        `).join("") : "<div class='empty'>No active reminders.</div>";
         document.getElementById("overview-rem").innerHTML = remHtml;
         document.getElementById("rem-list").innerHTML = remHtml;
 
-        const noteHtml = notes.length ? notes.map(n =>
-          `<div class="row"><div><div><strong>${esc(n.title)}</strong></div><div class="muted">${esc(n.content)}</div></div><span class="muted">${esc(n.tags)}</span></div>`
-        ).join("") : "<div class='muted'>No notes yet.</div>";
+        const noteHtml = notes.length ? notes.map(n => `
+          <div class="item-bar col">
+            <div class="item-title">${esc(n.title)}</div>
+            <div class="item-meta" style="font-size:13px">${esc(n.content)}</div>
+            ${n.tags ? `<div class="tag-row">${n.tags.split(',').map(tg => `<span class="tag-pill">${esc(tg.trim())}</span>`).join('')}</div>` : ''}
+          </div>
+        `).join("") : "<div class='empty'>No notes yet.</div>";
         document.getElementById("overview-notes").innerHTML = noteHtml;
         document.getElementById("note-list").innerHTML = noteHtml;
 
-        const habHtml = habs.length ? habs.map(h =>
-          `<div class="row"><div><div>${esc(h.name)}</div><div class="muted">Target: ${esc(h.target_per_day)} ${esc(h.unit)}</div></div><div><strong>${esc(h.today_count)}/${esc(h.target_per_day)}</strong></div></div>`
-        ).join("") : "<div class='muted'>No habits tracked yet.</div>";
+        const habHtml = habs.length ? habs.map(h => `
+          <div class="item-bar">
+            <div>
+              <div class="item-title">${esc(h.name)}</div>
+              <div class="item-meta">Target: ${esc(h.target_per_day)} ${esc(h.unit)}</div>
+            </div>
+            <span class="tag-pill">${esc(h.today_count)} / ${esc(h.target_per_day)}</span>
+          </div>
+        `).join("") : "<div class='empty'>No habits tracked yet.</div>";
         document.getElementById("overview-hab").innerHTML = habHtml;
         document.getElementById("hab-list").innerHTML = habHtml;
 
-        setBanner(`Synced at ${new Date().toLocaleTimeString()} · ${budStatus.budgets.length} budget(s), ${txs.length} transaction(s), ${rems.length} reminder(s), ${notes.length} note(s), ${habs.length} habit(s).`, "ok");
+        setBanner(`Synced at ${new Date().toLocaleTimeString()} · ${budStatus.budgets.length} budget(s), ${txs.length} transaction(s), ${rems.length} reminder(s), ${notes.length} note(s), ${habs.length} habit(s)`, "ok");
       } catch (e) {
-        setBanner(`Could not load data: ${e.message}. Check your API_BEARER_TOKEN in Render Environment.`, "err");
+        setBanner(`Could not load data: ${e.message}. Check your API_BEARER_TOKEN.`, "err");
       }
     }
 

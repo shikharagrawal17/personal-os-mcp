@@ -109,30 +109,37 @@ def _render_consent_page(
     scope: str,
     error: str = "",
 ) -> str:
-    err_html = f'<p style="color:#b91c1c;background:#fee2e2;padding:10px;border-radius:8px;">{html.escape(error)}</p>' if error else ""
+    err_html = f'<p style="color:#991b1b;background:#fee2e2;padding:10px 14px;border-radius:10px;font-size:13px;">{html.escape(error)}</p>' if error else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
   <title>Authorize PersonalOS MCP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fragment+Mono&family=Libre+Baskerville:ital,wght@0,400;1,400&display=swap" rel="stylesheet"/>
   <style>
-    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0f172a; color:#f8fafc; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:16px; }}
-    .card {{ background:#1e293b; border:1px solid #334155; border-radius:16px; max-width:420px; width:100%; padding:28px; box-shadow:0 20px 40px rgba(0,0,0,.4); }}
-    h1 {{ margin:0 0 8px; font-size:22px; }}
-    p {{ color:#cbd5e1; font-size:14px; line-height:1.5; }}
-    label {{ display:block; font-size:13px; color:#94a3b8; margin-top:14px; margin-bottom:6px; }}
-    input[type=password] {{ width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:15px; }}
-    button {{ width:100%; margin-top:18px; padding:12px; border:none; border-radius:10px; background:#3b82f6; color:white; font-weight:600; font-size:15px; cursor:pointer; }}
-    button:hover {{ background:#2563eb; }}
-    .scope {{ background:#0f172a; border-radius:8px; padding:10px 12px; font-size:13px; color:#93c5fd; margin:12px 0; }}
+    body {{ font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#f8f6f3; color:#2a3132; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:16px; }}
+    .card {{ background:#ebe9e4; border-radius:20px; max-width:440px; width:100%; padding:32px; }}
+    .mark {{ font-family:"Libre Baskerville", Georgia, serif; color:#ff5900; font-size:20px; line-height:1.05; margin-bottom:18px; }}
+    .mark span {{ display:block; font-style:italic; padding-left:14px; }}
+    h1 {{ margin:0 0 10px; font-family:"Libre Baskerville", Georgia, serif; font-style:italic; font-weight:400; font-size:32px; line-height:1.2; letter-spacing:-0.02em; color:#001666; }}
+    p {{ color:#5f6566; font-size:15px; line-height:1.45; margin:0 0 14px; }}
+    label {{ display:block; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.15em; color:#5f6566; margin-top:16px; margin-bottom:8px; }}
+    input[type=password] {{ width:100%; box-sizing:border-box; padding:12px 14px; border-radius:10px; border:1px solid transparent; background:#f8f6f3; color:#2a3132; font-family:"Fragment Mono", monospace; font-size:14px; outline:none; }}
+    input[type=password]:focus {{ border-color:#001666; }}
+    button {{ width:100%; margin-top:18px; height:48px; padding:0 24px; border:none; border-radius:99px; background:#ff5900; color:#f8f6f3; font-family:"DM Sans", sans-serif; font-weight:500; font-size:16px; cursor:pointer; }}
+    button:hover {{ background:#e55000; }}
+    .scope {{ display:inline-block; background:#d5e3fc; color:#001666; border-radius:99px; padding:6px 14px; font-size:13px; font-weight:500; font-family:"Fragment Mono", monospace; margin:4px 0 8px; }}
   </style>
 </head>
 <body>
   <div class="card">
+    <div class="mark">Personal<span>OS</span></div>
     <h1>Connect {html.escape(client_name)}</h1>
     <p>Authorize access to your <strong>PersonalOS</strong> MCP connector (expenses, budgets, reminders, notes, and habits).</p>
-    <div class="scope">Requested scope: <code>{html.escape(scope)}</code></div>
+    <div class="scope">scope: {html.escape(scope)}</div>
     {err_html}
     <form method="post" action="/oauth/authorize">
       <input type="hidden" name="client_id" value="{html.escape(client_id)}"/>
@@ -141,9 +148,9 @@ def _render_consent_page(
       <input type="hidden" name="code_challenge" value="{html.escape(code_challenge)}"/>
       <input type="hidden" name="code_challenge_method" value="{html.escape(code_challenge_method)}"/>
       <input type="hidden" name="scope" value="{html.escape(scope)}"/>
-      <label for="passcode">Owner Passcode (<code>OAUTH_ADMIN_PASSCODE</code>)</label>
-      <input id="passcode" name="passcode" type="password" required autocomplete="current-password" placeholder="Enter your PersonalOS passcode"/>
-      <button type="submit">Approve &amp; Connect</button>
+      <label for="passcode">Owner Passcode</label>
+      <input id="passcode" name="passcode" type="password" required autocomplete="current-password" placeholder="Enter OAUTH_ADMIN_PASSCODE"/>
+      <button type="submit">Approve &amp; Connect ↗</button>
     </form>
   </div>
 </body>
