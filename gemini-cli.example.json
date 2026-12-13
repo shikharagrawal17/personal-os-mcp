@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "personal-os": {
+      "httpUrl": "https://YOUR-HOST/mcp",
+      "headers": {"Authorization": "Bearer YOUR_MCP_BEARER_TOKEN"},
+      "trust": false
+    }
+  }
+}

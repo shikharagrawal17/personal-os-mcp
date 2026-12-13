@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: personal-os-mcp
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: personal-os-db
+          property: connectionString
+      - key: API_BEARER_TOKEN
+        generateValue: true
+      - key: DEVICE_BEARER_TOKEN
+        generateValue: true
+      - key: MCP_BEARER_TOKEN
+        generateValue: true
+      - key: OAUTH_ADMIN_PASSCODE
+        generateValue: true
+      - key: PUBLIC_BASE_URL
+        sync: false
+databases:
+  - name: personal-os-db
+    plan: free

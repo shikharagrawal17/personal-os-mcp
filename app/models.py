@@ -1,0 +1,113 @@
+from datetime import datetime
+from decimal import Decimal
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+from .db import Base
+
+
+class Transaction(Base):
+    __tablename__ = "transactions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    direction: Mapped[str] = mapped_column(String(10))
+    merchant: Mapped[str] = mapped_column(String(160), default="Unknown")
+    category: Mapped[str] = mapped_column(String(80), default="Uncategorised")
+    source: Mapped[str] = mapped_column(String(80), default="manual")
+    reference: Mapped[str | None] = mapped_column(String(160), unique=True, nullable=True)
+    is_recurring: Mapped[bool] = mapped_column(Boolean, default=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now())
+    raw_notification: Mapped[str | None] = mapped_column(Text, nullable=True)
+    __table_args__ = (Index("ix_transactions_occurred_at", "occurred_at"),)
+
+
+class Budget(Base):
+    __tablename__ = "budgets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    category: Mapped[str] = mapped_column(String(80), unique=True)
+    monthly_limit: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class Reminder(Base):
+    __tablename__ = "reminders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(240))
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recurrence: Mapped[str | None] = mapped_column(String(32), nullable=True)  # daily, weekly, monthly, or None
+    completed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Note(Base):
+    __tablename__ = "notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str] = mapped_column(Text)
+    tags: Mapped[str] = mapped_column(String(240), default="")
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class Habit(Base):
+    __tablename__ = "habits"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    target_per_day: Mapped[int] = mapped_column(Integer, default=1)
+    unit: Mapped[str] = mapped_column(String(40), default="times")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class HabitLog(Base):
+    __tablename__ = "habit_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    habit_id: Mapped[int] = mapped_column(Integer, index=True)
+    log_date: Mapped[datetime] = mapped_column(Date)
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    notes: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (UniqueConstraint("habit_id", "log_date", name="uq_habit_log_day"),)
+
+
+class OAuthClient(Base):
+    __tablename__ = "oauth_clients"
+    client_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    client_secret: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    client_name: Mapped[str] = mapped_column(String(160), default="Gemini Custom App")
+    redirect_uris: Mapped[str] = mapped_column(Text)  # JSON list
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class OAuthCode(Base):
+    __tablename__ = "oauth_codes"
+    code: Mapped[str] = mapped_column(String(160), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(120))
+    redirect_uri: Mapped[str] = mapped_column(Text)
+    code_challenge: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    code_challenge_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    scope: Mapped[str] = mapped_column(String(200), default="mcp")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OAuthToken(Base):
+    __tablename__ = "oauth_tokens"
+    token_hash: Mapped[str] = mapped_column(String(128), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(120))
+    scope: Mapped[str] = mapped_column(String(200), default="mcp")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

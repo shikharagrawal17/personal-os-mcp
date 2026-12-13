@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>PersonalOS — Gemini MCP Connector</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --good: #10b981;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+    .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #1e3a8a; color: #93c5fd; }
+    .auth-bar { display: flex; gap: 8px; align-items: center; }
+    input, select, textarea { background: #0f172a; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+    button { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    button:hover { background: var(--accent-hover); }
+    button.secondary { background: #334155; }
+    nav { display: flex; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+    nav button { background: transparent; color: var(--muted); border: 1px solid transparent; }
+    nav button.active { background: var(--card); color: var(--text); border-color: var(--border); }
+    main { max-width: 1080px; margin: 24px auto; padding: 0 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    h2 { margin: 0 0 12px; font-size: 16px; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #293548; gap: 12px; }
+    .row:last-child { border-bottom: none; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .form-grid { display: grid; gap: 8px; margin-bottom: 12px; }
+    pre { background: #0f172a; border: 1px solid var(--border); padding: 12px; border-radius: 10px; overflow-x: auto; font-size: 12px; line-height: 1.5; }
+    .hidden { display: none; }
+    .amt-debit { color: #fca5a5; font-weight: 600; }
+    .amt-credit { color: #6ee7b7; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">PersonalOS <span class="pill" id="health-pill">Checking...</span></div>
+    <div class="auth-bar">
+      <input id="api-token" type="password" placeholder="API_BEARER_TOKEN" style="width:220px"/>
+      <button onclick="saveToken()">Connect</button>
+    </div>
+  </header>
+
+  <nav>
+    <button class="active" onclick="showTab('overview', this)">Overview</button>
+    <button onclick="showTab('expenses', this)">Expenses &amp; Budgets</button>
+    <button onclick="showTab('reminders', this)">Reminders</button>
+    <button onclick="showTab('notes', this)">Notes</button>
+    <button onclick="showTab('habits', this)">Habits</button>
+    <button onclick="showTab('gemini', this)">Connect to Gemini</button>
+  </nav>
+
+  <main>
+    <section id="tab-overview" class="grid">
+      <div class="card">
+        <h2>Recent Transactions</h2>
+        <div id="overview-tx" class="muted">Enter API_BEARER_TOKEN above and click Connect.</div>
+      </div>
+      <div class="card">
+        <h2>Upcoming Reminders</h2>
+        <div id="overview-rem" class="muted">Waiting for connection...</div>
+      </div>
+      <div class="card">
+        <h2>Today's Habits</h2>
+        <div id="overview-hab" class="muted">Waiting for connection...</div>
+      </div>
+    </section>
+
+    <section id="tab-expenses" class="grid hidden">
+      <div class="card">
+        <h2>Add Transaction</h2>
+        <div class="form-grid">
+          <input id="tx-amount" type="number" step="0.01" placeholder="Amount"/>
+          <input id="tx-merchant" placeholder="Merchant (e.g. Swiggy, Uber)"/>
+          <input id="tx-category" placeholder="Category (blank = auto-detect)"/>
+          <select id="tx-direction"><option value="debit">Debit</option><option value="credit">Credit</option></select>
+          <button onclick="addTx()">Save Transaction</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Transactions</h2>
+        <div id="tx-list" class="muted">No data loaded.</div>
+      </div>
+    </section>
+
+    <section id="tab-reminders" class="grid hidden">
+      <div class="card">
+        <h2>New Reminder</h2>
+        <div class="form-grid">
+          <input id="rem-title" placeholder="Reminder title"/>
+          <input id="rem-due" type="datetime-local"/>
+          <select id="rem-rec"><option value="">One-time</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
+          <input id="rem-notes" placeholder="Notes (optional)"/>
+          <button onclick="addRem()">Create Reminder</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Active Reminders</h2>
+        <div id="rem-list" class="muted">No data loaded.</div>
+      </div>
+    </section>
+
+    <section id="tab-notes" class="grid hidden">
+      <div class="card">
+        <h2>Save Note</h2>
+        <div class="form-grid">
+          <input id="note-title" placeholder="Title"/>
+          <textarea id="note-content" rows="4" placeholder="Note content..."></textarea>
+          <input id="note-tags" placeholder="Tags (comma-separated)"/>
+          <button onclick="addNote()">Save Note</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Second Brain Notes</h2>
+        <div id="note-list" class="muted">No data loaded.</div>
+      </div>
+    </section>
+
+    <section id="tab-habits" class="grid hidden">
+      <div class="card">
+        <h2>Log Habit</h2>
+        <div class="form-grid">
+          <input id="hab-name" placeholder="Habit name (e.g. Water, Reading)"/>
+          <input id="hab-count" type="number" value="1" placeholder="Count"/>
+          <input id="hab-target" type="number" value="1" placeholder="Daily target"/>
+          <input id="hab-unit" value="times" placeholder="Unit"/>
+          <button onclick="logHab()">Log Today</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Habits</h2>
+        <div id="hab-list" class="muted">No data loaded.</div>
+      </div>
+    </section>
+
+    <section id="tab-gemini" class="grid hidden">
+      <div class="card">
+        <h2>1. Gemini Web / Mobile (Custom Apps)</h2>
+        <p class="muted">Requires a public HTTPS URL (Cloud Run, Render, Railway, or Cloudflare Tunnel) and OAuth 2.1.</p>
+        <pre id="gemini-web-info"></pre>
+        <p class="muted">Steps: Open <strong>gemini.google.com</strong> → Settings → Connected Apps → Custom Apps → Add MCP URL above → Approve using your <code>OAUTH_ADMIN_PASSCODE</code>.</p>
+      </div>
+      <div class="card">
+        <h2>2. Gemini CLI</h2>
+        <p class="muted">Uses your static <code>MCP_BEARER_TOKEN</code> from <code>.env</code>.</p>
+        <pre id="gemini-cli-info"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const originUrl = window.location.origin;
+    document.getElementById("gemini-web-info").textContent =
+      `MCP Server URL:\n${originUrl}/mcp\n\nOAuth Metadata:\n${originUrl}/.well-known/oauth-authorization-server`;
+    document.getElementById("gemini-cli-info").textContent =
+      `gemini mcp add --transport http \\\n  --header "Authorization: Bearer YOUR_MCP_BEARER_TOKEN" \\\n  personal-os ${originUrl}/mcp --scope user`;
+
+    const tokenInput = document.getElementById("api-token");
+    tokenInput.value = localStorage.getItem("personalos_api_token") || "";
+
+    function saveToken() {
+      localStorage.setItem("personalos_api_token", tokenInput.value.trim());
+      loadAll();
+    }
+
+    function showTab(name, btn) {
+      document.querySelectorAll("main > section").forEach(s => s.classList.add("hidden"));
+      document.getElementById("tab-" + name).classList.remove("hidden");
+      document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    async function api(path, opts = {}) {
+      const token = localStorage.getItem("personalos_api_token") || "";
+      const res = await fetch(path, {
+        ...opts,
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { "Authorization": "Bearer " + token } : {}),
+          ...(opts.headers || {})
+        }
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    async function checkHealth() {
+      const pill = document.getElementById("health-pill");
+      try {
+        await fetch("/health");
+        pill.textContent = "Online";
+        pill.style.background = "#064e3b";
+        pill.style.color = "#6ee7b7";
+      } catch {
+        pill.textContent = "Offline";
+      }
+    }
+
+    async function loadAll() {
+      if (!localStorage.getItem("personalos_api_token")) return;
+      try {
+        const [txs, rems, notes, habs] = await Promise.all([
+          api("/v1/transactions?limit=15"),
+          api("/v1/reminders"),
+          api("/v1/notes"),
+          api("/v1/habits")
+        ]);
+        const txHtml = txs.length ? txs.map(t =>
+          `<div class="row"><div><div>${t.merchant}</div><div class="muted">${t.category}</div></div><div class="amt-${t.direction}">${t.direction === 'credit' ? '+' : '-'}${t.currency} ${t.amount}</div></div>`
+        ).join("") : "<div class='muted'>No transactions yet.</div>";
+        document.getElementById("overview-tx").innerHTML = txHtml;
+        document.getElementById("tx-list").innerHTML = txHtml;
+
+        const remHtml = rems.length ? rems.map(r =>
+          `<div class="row"><div><div>${r.title}</div><div class="muted">${new Date(r.due_at).toLocaleString()}</div></div><button class="secondary" onclick="doneRem(${r.id})">Done</button></div>`
+        ).join("") : "<div class='muted'>No active reminders.</div>";
+        document.getElementById("overview-rem").innerHTML = remHtml;
+        document.getElementById("rem-list").innerHTML = remHtml;
+
+        document.getElementById("note-list").innerHTML = notes.length ? notes.map(n =>
+          `<div class="row"><div><div><strong>${n.title}</strong></div><div class="muted">${n.content}</div></div><span class="muted">${n.tags}</span></div>`
+        ).join("") : "<div class='muted'>No notes yet.</div>";
+
+        const habHtml = habs.length ? habs.map(h =>
+          `<div class="row"><div><div>${h.name}</div><div class="muted">Target: ${h.target_per_day} ${h.unit}</div></div><div><strong>${h.today_count}/${h.target_per_day}</strong></div></div>`
+        ).join("") : "<div class='muted'>No habits tracked yet.</div>";
+        document.getElementById("overview-hab").innerHTML = habHtml;
+        document.getElementById("hab-list").innerHTML = habHtml;
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function addTx() {
+      await api("/v1/transactions", {
+        method: "POST",
+        body: JSON.stringify({
+          amount: parseFloat(document.getElementById("tx-amount").value),
+          merchant: document.getElementById("tx-merchant").value,
+          category: document.getElementById("tx-category").value,
+          direction: document.getElementById("tx-direction").value
+        })
+      });
+      loadAll();
+    }
+
+    async function addRem() {
+      const dueLocal = document.getElementById("rem-due").value;
+      await api("/v1/reminders", {
+        method: "POST",
+        body: JSON.stringify({
+          title: document.getElementById("rem-title").value,
+          due_at: new Date(dueLocal).toISOString(),
+          recurrence: document.getElementById("rem-rec").value || null,
+          notes: document.getElementById("rem-notes").value || null
+        })
+      });
+      loadAll();
+    }
+
+    async function doneRem(id) {
+      await api(`/v1/reminders/${id}/complete`, { method: "PATCH" });
+      loadAll();
+    }
+
+    async function addNote() {
+      await api("/v1/notes", {
+        method: "POST",
+        body: JSON.stringify({
+          title: document.getElementById("note-title").value,
+          content: document.getElementById("note-content").value,
+          tags: document.getElementById("note-tags").value
+        })
+      });
+      loadAll();
+    }
+
+    async function logHab() {
+      await api("/v1/habits/log", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("hab-name").value,
+          count: parseInt(document.getElementById("hab-count").value || "1", 10),
+          target_per_day: parseInt(document.getElementById("hab-target").value || "1", 10),
+          unit: document.getElementById("hab-unit").value || "times"
+        })
+      });
+      loadAll();
+    }
+
+    checkHealth();
+    loadAll();
+  </script>
+</body>
+</html>
