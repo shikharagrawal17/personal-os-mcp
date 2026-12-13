@@ -1,8 +1,11 @@
 package com.personal.os
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlarmManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -19,6 +22,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsetsController
 import android.widget.*
+import com.google.firebase.messaging.FirebaseMessaging
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -48,7 +52,9 @@ class MainActivity : Activity() {
 
     private lateinit var notifPill: TextView
     private lateinit var battPill: TextView
+    private lateinit var fcmPill: TextView
     private lateinit var lastSyncView: TextView
+    private lateinit var reminderSummaryView: TextView
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -113,7 +119,34 @@ class MainActivity : Activity() {
         battPill.setTextColor(if (battOk) cNavy else cOrange)
         battPill.background = roundedBox(cPeriwinkle, 99)
 
+        val fcmReady = Config.fcmToken(this).isNotBlank()
+        val alertsOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else true
+        fcmPill.text = if (fcmReady && alertsOk) "● Push + Alerts: READY" else if (!alertsOk) "● Alerts: ALLOW" else "● Push: SYNCING"
+        fcmPill.setTextColor(if (fcmReady && alertsOk) cGood else cOrange)
+        fcmPill.background = roundedBox(cPeriwinkle, 99)
+
         lastSyncView.text = Config.lastStatus(this)
+        reminderSummaryView.text = Config.reminderSummary(this)
+    }
+
+    private fun bootstrapPushAndReminders() {
+        ReminderScheduler.ensureChannel(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+        }
+        ReminderWorkers.ensurePeriodicSync(this)
+        ReminderWorkers.enqueueImmediateSync(this)
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { fcm ->
+            if (!fcm.isNullOrBlank()) {
+                Config.setFcmToken(this, fcm)
+                ReminderWorkers.enqueueTokenRegistration(this)
+                runOnUiThread { if (::fcmPill.isInitialized) refreshStatusLabels() }
+            }
+        }
     }
 
     override fun onResume() {
@@ -216,6 +249,21 @@ class MainActivity : Activity() {
         pillsRow.addView(notifPill)
         pillsRow.addView(battPill)
         root.addView(pillsRow)
+
+        val pillsRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        fcmPill = TextView(this).apply {
+            typeface = Typeface.MONOSPACE
+            textSize = 11f
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        pillsRow2.addView(fcmPill)
+        root.addView(pillsRow2)
 
         // Dark Anchor Telemetry Card (matches webpage #252A2C dark block)
         val telemetryCard = cardContainer(cDarkCard, 20)
@@ -331,7 +379,84 @@ class MainActivity : Activity() {
         })
         root.addView(connCard)
 
-        // Stone Card 2: System Permissions
+        // Stone Card 2: Scheduled Reminders & Alarms
+        val remCard = cardContainer(cStone, 18)
+        remCard.addView(TextView(this).apply {
+            text = "Scheduled Reminders"
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 19f
+            setTextColor(cCharcoal)
+        })
+        remCard.addView(TextView(this).apply {
+            text = "Synced via FCM + WorkManager · Exact Samsung alarm with sound & vibration"
+            textSize = 13f
+            setTextColor(cMuted)
+            setPadding(0, dp(2), 0, dp(10))
+        })
+        reminderSummaryView = TextView(this).apply {
+            typeface = Typeface.MONOSPACE
+            textSize = 12f
+            setTextColor(cCharcoal)
+            background = roundedBox(cCanvas, 12)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        remCard.addView(reminderSummaryView)
+        remCard.addView(pillButton("Sync Reminders Now ↗", cNavy) {
+            val base = Config.url(this@MainActivity)
+            val tok = Config.token(this@MainActivity)
+            if (!base.startsWith("https://") || tok.isBlank()) {
+                Toast.makeText(this@MainActivity, "Save URL and DEVICE_BEARER_TOKEN first", Toast.LENGTH_SHORT).show()
+                return@pillButton
+            }
+            ReminderWorkers.enqueueTokenRegistration(this@MainActivity)
+            val req = Request.Builder()
+                .url("$base/v1/device/reminders")
+                .header("Authorization", "Bearer $tok")
+                .get()
+                .build()
+            reminderSummaryView.text = "Syncing active reminders..."
+            client.newCall(req).enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    runOnUiThread {
+                        reminderSummaryView.text = "Sync failed: ${e.message}"
+                    }
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    val code = response.code
+                    val body = response.body?.string().orEmpty()
+                    response.close()
+                    runOnUiThread {
+                        if (code in 200..299) {
+                            ReminderScheduler.applyRemindersJson(this@MainActivity, body)
+                            refreshStatusLabels()
+                            Toast.makeText(this@MainActivity, "Reminders synced", Toast.LENGTH_SHORT).show()
+                        } else {
+                            reminderSummaryView.text = "Sync HTTP $code: $body"
+                        }
+                    }
+                }
+            })
+        })
+        remCard.addView(pillButton("Test Alert (5s Sound + Vibe) ↗", cOrange) {
+            val triggerAt = System.currentTimeMillis() + 5000L
+            val dueIso = Instant.ofEpochMilli(triggerAt).toString()
+            ReminderScheduler.scheduleAlarm(
+                this@MainActivity,
+                99001,
+                "PersonalOS Reminder Test",
+                "Sound, vibration, and exact alarm are working!",
+                dueIso,
+                triggerAt
+            )
+            Toast.makeText(this@MainActivity, "Alarm scheduled for 5 seconds from now", Toast.LENGTH_SHORT).show()
+        })
+        root.addView(remCard)
+
+        // Stone Card 3: System Permissions
         val permCard = cardContainer(cStone, 18)
         permCard.addView(TextView(this).apply {
             text = "Device Permissions"
@@ -466,5 +591,6 @@ class MainActivity : Activity() {
         }
 
         refreshStatusLabels()
+        bootstrapPushAndReminders()
     }
 }

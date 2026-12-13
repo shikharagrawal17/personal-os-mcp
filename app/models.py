@@ -111,3 +111,12 @@ class OAuthToken(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DevicePushToken(Base):
+    __tablename__ = "device_push_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(120), unique=True)
+    fcm_token: Mapped[str] = mapped_column(String(512))
+    platform: Mapped[str] = mapped_column(String(32), default="android")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

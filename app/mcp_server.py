@@ -11,6 +11,7 @@ from .categorizer import infer_category
 from .config import settings
 from .db import SessionLocal, init_db
 from .models import Budget, Habit, HabitLog, Note, Reminder, Transaction
+from .push import notify_devices_sync_reminders
 from .security import verify_mcp_bearer_or_oauth
 
 mcp = FastMCP(
@@ -185,12 +186,19 @@ def create_reminder(title: str, due_at: str, notes: str = "", recurrence: str = 
         db.add(row)
         db.commit()
         db.refresh(row)
+        push_res = notify_devices_sync_reminders(
+            reminder_id=row.id,
+            title=row.title,
+            due_at=row.due_at.isoformat(),
+            notes=row.notes or "",
+        )
         return {
             "created": True,
             "id": row.id,
             "title": row.title,
             "due_at": row.due_at.isoformat(),
             "recurrence": row.recurrence,
+            "device_push": push_res,
         }
 
 
@@ -230,6 +238,7 @@ def complete_reminder(reminder_id: int) -> dict:
             db.flush()
             next_id = nxt.id
         db.commit()
+        notify_devices_sync_reminders()
         return {"completed": True, "id": row.id, "next_reminder_id": next_id}
 
 

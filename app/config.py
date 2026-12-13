@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     # Privacy & hosting settings
     redact_raw_notifications: bool = False
     default_currency: str = "INR"
+    firebase_service_account_json: str = ""
     host: str = "0.0.0.0"
     port: int = 8000
     mcp_host: str = "0.0.0.0"

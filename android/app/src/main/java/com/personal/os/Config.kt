@@ -1,6 +1,7 @@
 package com.personal.os
 
 import android.content.Context
+import java.util.UUID
 
 object Config {
     private const val PREFS = "personalos"
@@ -34,6 +35,24 @@ object Config {
     fun token(c: Context): String =
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("token", "") ?: ""
 
+    fun deviceId(c: Context): String {
+        val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val existing = prefs.getString("device_id", null)
+        if (!existing.isNullOrBlank()) return existing
+        val generated = "android-${UUID.randomUUID()}"
+        prefs.edit().putString("device_id", generated).apply()
+        return generated
+    }
+
+    fun fcmToken(c: Context): String =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("fcm_token", "") ?: ""
+
+    fun setFcmToken(c: Context, fcm: String) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("fcm_token", fcm.trim())
+            .apply()
+    }
+
     fun enabledPackages(c: Context): Set<String> {
         val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!prefs.contains("allowed_packages")) return DEFAULT_ENABLED
@@ -56,4 +75,34 @@ object Config {
 
     fun lastStatus(c: Context): String =
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last_status", "No events synced yet.") ?: "No events synced yet."
+
+    fun setReminderSummary(c: Context, summary: String) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("reminder_summary", summary)
+            .apply()
+    }
+
+    fun reminderSummary(c: Context): String =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("reminder_summary", "No active reminders synced yet.") ?: "No active reminders synced yet."
+
+    fun scheduledReminderIds(c: Context): Set<String> =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet("scheduled_reminder_ids", emptySet()) ?: emptySet()
+
+    fun setScheduledReminderIds(c: Context, ids: Set<String>) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putStringSet("scheduled_reminder_ids", ids)
+            .apply()
+    }
+
+    fun firedReminderKeys(c: Context): Set<String> =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet("fired_reminder_keys", emptySet()) ?: emptySet()
+
+    fun markReminderFired(c: Context, key: String) {
+        val next = firedReminderKeys(c).toMutableSet()
+        next.add(key)
+        if (next.size > 200) next.clear()
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putStringSet("fired_reminder_keys", next)
+            .apply()
+    }
 }

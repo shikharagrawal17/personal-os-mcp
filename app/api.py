@@ -6,8 +6,9 @@ from sqlalchemy import func, or_, select
 from .categorizer import infer_category
 from .config import settings
 from .db import SessionLocal, init_db
-from .models import Budget, Habit, HabitLog, Note, Reminder, Transaction
+from .models import Budget, DevicePushToken, Habit, HabitLog, Note, Reminder, Transaction
 from .parser import parse_notification
+from .push import notify_devices_sync_reminders
 from .security import require_api, require_device
 
 router = APIRouter()
@@ -61,6 +62,12 @@ class HabitLogIn(BaseModel):
     target_per_day: int = 1
     unit: str = "times"
     notes: str | None = None
+
+
+class PushTokenIn(BaseModel):
+    device_id: str
+    fcm_token: str
+    platform: str = "android"
 
 
 @router.get("/health")
@@ -237,18 +244,88 @@ def create_reminder(p: ReminderIn):
         db.add(row)
         db.commit()
         db.refresh(row)
-        return {"id": row.id, "title": row.title, "due_at": row.due_at, "recurrence": row.recurrence}
+        push_res = notify_devices_sync_reminders(
+            reminder_id=row.id,
+            title=row.title,
+            due_at=row.due_at.isoformat(),
+            notes=row.notes or "",
+        )
+        return {"id": row.id, "title": row.title, "due_at": row.due_at, "recurrence": row.recurrence, "push": push_res}
+
+
+def _mark_reminder_complete(reminder_id: int) -> dict | None:
+    with SessionLocal() as db:
+        row = db.get(Reminder, reminder_id)
+        if not row:
+            return None
+        row.completed = True
+        next_id = None
+        if row.recurrence:
+            delta = timedelta(days=1 if row.recurrence == "daily" else 7 if row.recurrence == "weekly" else 30)
+            nxt = Reminder(title=row.title, due_at=row.due_at + delta, notes=row.notes, recurrence=row.recurrence)
+            db.add(nxt)
+            db.flush()
+            next_id = nxt.id
+        db.commit()
+    notify_devices_sync_reminders()
+    return {"id": reminder_id, "completed": True, "next_reminder_id": next_id}
 
 
 @router.patch("/v1/reminders/{reminder_id}/complete", dependencies=[Depends(require_api)])
 def complete_reminder(reminder_id: int):
+    res = _mark_reminder_complete(reminder_id)
+    if not res:
+        raise HTTPException(404, "Reminder not found")
+    return res
+
+
+@router.post("/v1/device/push-token", dependencies=[Depends(require_device)])
+def register_push_token(p: PushTokenIn):
     with SessionLocal() as db:
-        row = db.get(Reminder, reminder_id)
-        if not row:
-            raise HTTPException(404, "Reminder not found")
-        row.completed = True
+        row = db.scalar(select(DevicePushToken).where(DevicePushToken.device_id == p.device_id.strip()))
+        if row:
+            row.fcm_token = p.fcm_token.strip()
+            row.platform = p.platform.strip()[:32]
+        else:
+            row = DevicePushToken(
+                device_id=p.device_id.strip()[:120],
+                fcm_token=p.fcm_token.strip()[:512],
+                platform=p.platform.strip()[:32] or "android",
+            )
+            db.add(row)
         db.commit()
-        return {"id": row.id, "completed": True}
+    return {"registered": True, "device_id": p.device_id.strip()}
+
+
+@router.get("/v1/device/reminders", dependencies=[Depends(require_device)])
+def device_reminders():
+    with SessionLocal() as db:
+        rows = db.scalars(
+            select(Reminder).where(Reminder.completed.is_(False)).order_by(Reminder.due_at.asc()).limit(100)
+        ).all()
+        return [
+            {
+                "id": r.id,
+                "title": r.title,
+                "due_at": r.due_at.isoformat(),
+                "notes": r.notes or "",
+                "recurrence": r.recurrence or "",
+            }
+            for r in rows
+        ]
+
+
+@router.patch("/v1/device/reminders/{reminder_id}/complete", dependencies=[Depends(require_device)])
+def device_complete_reminder(reminder_id: int):
+    res = _mark_reminder_complete(reminder_id)
+    if not res:
+        raise HTTPException(404, "Reminder not found")
+    return res
+
+
+@router.post("/v1/device/reminders/test-push", dependencies=[Depends(require_device)])
+def test_push():
+    return notify_devices_sync_reminders(reminder_id=0, title="PersonalOS Push Test", due_at=datetime.now(timezone.utc).isoformat())
 
 
 @router.get("/v1/notes", dependencies=[Depends(require_api)])

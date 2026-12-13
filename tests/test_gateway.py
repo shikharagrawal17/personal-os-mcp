@@ -121,6 +121,32 @@ def test_ingest_transactions_budgets_notes_habits_reminders(client):
     done = client.patch(f"/v1/reminders/{rid}/complete", headers={"Authorization": "Bearer test-api-token"})
     assert done.status_code == 200
 
+    # Device push token & reminder sync endpoints
+    pt = client.post(
+        "/v1/device/push-token",
+        headers={"Authorization": "Bearer test-device-token"},
+        json={"device_id": "android-test-1", "fcm_token": "fcm-dummy-token", "platform": "android"},
+    )
+    assert pt.status_code == 200
+    assert pt.json()["registered"] is True
+
+    rem2 = client.post(
+        "/v1/reminders",
+        headers={"Authorization": "Bearer test-api-token"},
+        json={"title": "Book bus ticket", "due_at": "2026-12-20T09:00:00Z"},
+    )
+    rid2 = rem2.json()["id"]
+    dlist = client.get("/v1/device/reminders", headers={"Authorization": "Bearer test-device-token"})
+    assert dlist.status_code == 200
+    assert any(r["id"] == rid2 for r in dlist.json())
+
+    dcomp = client.patch(
+        f"/v1/device/reminders/{rid2}/complete",
+        headers={"Authorization": "Bearer test-device-token"},
+    )
+    assert dcomp.status_code == 200
+    assert dcomp.json()["completed"] is True
+
 
 def test_oauth_dcr_pkce_and_mcp_access(client):
     # Unauthenticated /mcp returns 401 with WWW-Authenticate resource_metadata
