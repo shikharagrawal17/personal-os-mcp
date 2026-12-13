@@ -1,3 +1,4 @@
+import os
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from mcp.server.fastmcp import FastMCP
@@ -22,7 +23,12 @@ class McpAuthMiddleware(BaseHTTPMiddleware):
             if not verify_mcp_bearer_or_oauth(token):
                 proto = request.headers.get("x-forwarded-proto", request.url.scheme)
                 host = request.headers.get("x-forwarded-host", request.headers.get("host", "localhost:8000"))
-                base = settings.public_base_url.rstrip("/") if settings.public_base_url != "http://localhost:8000" else f"{proto}://{host}"
+                render_url = os.environ.get("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+                base = (
+                    settings.public_base_url.rstrip("/")
+                    if settings.public_base_url != "http://localhost:8000"
+                    else (render_url or f"{proto}://{host}")
+                )
                 return JSONResponse(
                     {"error": "Unauthorized"},
                     status_code=401,

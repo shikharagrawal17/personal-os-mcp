@@ -21,8 +21,6 @@ services:
         value: INR
       - key: REDACT_RAW_NOTIFICATIONS
         value: "false"
-      - key: PUBLIC_BASE_URL
-        sync: false
 databases:
   - name: personal-os-db
     plan: free

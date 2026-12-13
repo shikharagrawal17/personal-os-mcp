@@ -2,6 +2,7 @@ import base64
 import hashlib
 import html
 import json
+import os
 import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
@@ -20,6 +21,9 @@ def _base_url(request: Request) -> str:
     configured = settings.public_base_url.strip().rstrip("/")
     if configured and configured != "http://localhost:8000":
         return configured
+    render_url = os.environ.get("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+    if render_url:
+        return render_url
     proto = request.headers.get("x-forwarded-proto", request.url.scheme)
     host = request.headers.get("x-forwarded-host", request.headers.get("host", "localhost:8000"))
     return f"{proto}://{host}".rstrip("/")
