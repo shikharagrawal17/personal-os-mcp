@@ -147,6 +147,11 @@ def test_ingest_transactions_budgets_notes_habits_reminders(client):
     assert dcomp.status_code == 200
     assert dcomp.json()["completed"] is True
 
+    dash_dev = client.get("/v1/device/dashboard", headers={"Authorization": "Bearer test-device-token"})
+    assert dash_dev.status_code == 200
+    payload = dash_dev.json()
+    assert "transactions" in payload and "budget_status" in payload and "reminders" in payload and "notes" in payload and "habits" in payload
+
 
 def test_oauth_dcr_pkce_and_mcp_access(client):
     # Unauthenticated /mcp returns 401 with WWW-Authenticate resource_metadata

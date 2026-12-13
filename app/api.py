@@ -328,6 +328,48 @@ def test_push():
     return notify_devices_sync_reminders(reminder_id=0, title="PersonalOS Push Test", due_at=datetime.now(timezone.utc).isoformat())
 
 
+@router.get("/v1/device/dashboard", dependencies=[Depends(require_device)])
+def device_dashboard(limit: int = 25):
+    return {
+        "transactions": [
+            {**t, "occurred_at": t["occurred_at"].isoformat() if hasattr(t["occurred_at"], "isoformat") else t["occurred_at"]}
+            for t in get_transactions(limit=limit)
+        ],
+        "budget_status": budget_status_api(""),
+        "reminders": [
+            {**r, "due_at": r["due_at"].isoformat() if hasattr(r["due_at"], "isoformat") else r["due_at"]}
+            for r in reminders(include_completed=False)
+        ],
+        "notes": list_notes(""),
+        "habits": list_habits(),
+    }
+
+
+@router.post("/v1/device/transactions", dependencies=[Depends(require_device)])
+def device_add_transaction(p: TransactionIn):
+    return add_transaction(p)
+
+
+@router.post("/v1/device/budgets", dependencies=[Depends(require_device)])
+def device_upsert_budget(p: BudgetIn):
+    return upsert_budget(p)
+
+
+@router.post("/v1/device/reminders", dependencies=[Depends(require_device)])
+def device_create_reminder(p: ReminderIn):
+    return create_reminder(p)
+
+
+@router.post("/v1/device/notes", dependencies=[Depends(require_device)])
+def device_create_note(p: NoteIn):
+    return create_note(p)
+
+
+@router.post("/v1/device/habits/log", dependencies=[Depends(require_device)])
+def device_log_habit(p: HabitLogIn):
+    return log_habit_api(p)
+
+
 @router.get("/v1/notes", dependencies=[Depends(require_api)])
 def list_notes(q: str = ""):
     with SessionLocal() as db:
