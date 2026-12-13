@@ -2,6 +2,7 @@ import os
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import func, or_, select
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -12,7 +13,11 @@ from .db import SessionLocal, init_db
 from .models import Budget, Habit, HabitLog, Note, Reminder, Transaction
 from .security import verify_mcp_bearer_or_oauth
 
-mcp = FastMCP("PersonalOS", json_response=True)
+mcp = FastMCP(
+    "PersonalOS",
+    json_response=True,
+    transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+)
 
 
 class McpAuthMiddleware(BaseHTTPMiddleware):
