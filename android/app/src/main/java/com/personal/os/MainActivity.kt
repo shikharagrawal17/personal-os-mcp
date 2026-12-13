@@ -3,12 +3,21 @@ package com.personal.os
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.InputType
 import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsetsController
 import android.widget.*
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -19,14 +28,67 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
+
+    private val cCanvas = Color.parseColor("#F8F6F3")
+    private val cStone = Color.parseColor("#EBE9E4")
+    private val cCharcoal = Color.parseColor("#2A3132")
+    private val cDarkCard = Color.parseColor("#252A2C")
+    private val cNavy = Color.parseColor("#001666")
+    private val cMuted = Color.parseColor("#5F6566")
+    private val cOrange = Color.parseColor("#FF5900")
+    private val cIce = Color.parseColor("#CADCFC")
+    private val cPeriwinkle = Color.parseColor("#D5E3FC")
+    private val cGood = Color.parseColor("#0F766E")
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .callTimeout(70, TimeUnit.SECONDS)
         .build()
 
-    private lateinit var statusView: TextView
+    private lateinit var notifPill: TextView
+    private lateinit var battPill: TextView
     private lateinit var lastSyncView: TextView
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun roundedBox(fillColor: Int, radiusDp: Int, strokeColor: Int? = null, strokeDp: Int = 1): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(fillColor)
+            cornerRadius = dp(radiusDp).toFloat()
+            if (strokeColor != null) setStroke(dp(strokeDp), strokeColor)
+        }
+    }
+
+    private fun pillButton(label: String, bgColor: Int, textColor: Int = cCanvas, onClick: () -> Unit): Button {
+        return Button(this).apply {
+            text = label
+            isAllCaps = false
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 14.5f
+            setTextColor(textColor)
+            background = roundedBox(bgColor, 99)
+            stateListAnimator = null
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(46)
+            ).apply { topMargin = dp(10) }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun cardContainer(bgColor: Int = cStone, radiusDp: Int = 18): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBox(bgColor, radiusDp)
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(14) }
+        }
+    }
 
     private fun isNotificationAccessEnabled(): Boolean {
         val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
@@ -40,150 +102,369 @@ class MainActivity : Activity() {
     }
 
     private fun refreshStatusLabels() {
-        val notifOk = if (isNotificationAccessEnabled()) "ENABLED" else "NOT ENABLED"
-        val battOk = if (isIgnoringBatteryOptimizations()) "UNRESTRICTED" else "OPTIMIZED (tap below)"
-        statusView.text = "Notification Access: $notifOk\nBattery Mode: $battOk"
-        lastSyncView.text = "Last Sync: ${Config.lastStatus(this)}"
+        val notifOk = isNotificationAccessEnabled()
+        val battOk = isIgnoringBatteryOptimizations()
+
+        notifPill.text = if (notifOk) "● Listener: ENABLED" else "● Listener: OFF"
+        notifPill.setTextColor(if (notifOk) cGood else cOrange)
+        notifPill.background = roundedBox(cPeriwinkle, 99)
+
+        battPill.text = if (battOk) "● Battery: UNRESTRICTED" else "● Battery: OPTIMIZED"
+        battPill.setTextColor(if (battOk) cNavy else cOrange)
+        battPill.background = roundedBox(cPeriwinkle, 99)
+
+        lastSyncView.text = Config.lastStatus(this)
     }
 
     override fun onResume() {
         super.onResume()
-        if (::statusView.isInitialized) refreshStatusLabels()
+        if (::notifPill.isInitialized) refreshStatusLabels()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(cCanvas)
+            isFillViewport = true
+        }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 48, 40, 40)
+            setBackgroundColor(cCanvas)
+            setPadding(dp(20), dp(22), dp(20), dp(36))
         }
         scroll.addView(root)
 
+        // Editorial Wordmark Header (matching webpage)
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val wordmarkBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        wordmarkBox.addView(TextView(this).apply {
+            text = "Personal"
+            typeface = Typeface.SERIF
+            textSize = 21f
+            setTextColor(cOrange)
+        })
+        wordmarkBox.addView(TextView(this).apply {
+            text = "   OS"
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            textSize = 21f
+            setTextColor(cOrange)
+            setPadding(0, -dp(6), 0, 0)
+        })
+        topBar.addView(wordmarkBox)
+
+        topBar.addView(TextView(this).apply {
+            text = "ANDROID COMPANION"
+            typeface = Typeface.MONOSPACE
+            textSize = 10.5f
+            setTextColor(cMuted)
+            background = roundedBox(cStone, 99)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        })
+        root.addView(topBar)
+
+        // Hero Editorial Headline
         root.addView(TextView(this).apply {
-            text = "PersonalOS"
+            text = "Money, memory, and daily momentum."
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
             textSize = 28f
+            setTextColor(cNavy)
+            setPadding(0, dp(16), 0, dp(6))
         })
         root.addView(TextView(this).apply {
-            text = "Real-time notification expense companion"
-            setPadding(0, 0, 0, 16)
+            text = "Real-time UPI & bank SMS capture synced directly to your PersonalOS MCP gateway."
+            typeface = Typeface.SANS_SERIF
+            textSize = 14f
+            setTextColor(cMuted)
+            setPadding(0, 0, 0, dp(10))
         })
 
-        statusView = TextView(this).apply { setPadding(0, 8, 0, 8) }
-        lastSyncView = TextView(this).apply {
-            setPadding(0, 4, 0, 16)
-            textSize = 13f
+        // Status Pills Row
+        val pillsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
         }
-        root.addView(statusView)
-        root.addView(lastSyncView)
+        notifPill = TextView(this).apply {
+            typeface = Typeface.MONOSPACE
+            textSize = 11f
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = dp(8) }
+        }
+        battPill = TextView(this).apply {
+            typeface = Typeface.MONOSPACE
+            textSize = 11f
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        pillsRow.addView(notifPill)
+        pillsRow.addView(battPill)
+        root.addView(pillsRow)
+
+        // Dark Anchor Telemetry Card (matches webpage #252A2C dark block)
+        val telemetryCard = cardContainer(cDarkCard, 20)
+        telemetryCard.addView(TextView(this).apply {
+            text = "LIVE SYNC TELEMETRY"
+            typeface = Typeface.MONOSPACE
+            textSize = 10.5f
+            setTextColor(cIce)
+            letterSpacing = 0.14f
+        })
+        lastSyncView = TextView(this).apply {
+            typeface = Typeface.MONOSPACE
+            textSize = 12.5f
+            setTextColor(cStone)
+            setPadding(0, dp(8), 0, 0)
+        }
+        telemetryCard.addView(lastSyncView)
+        root.addView(telemetryCard)
+
+        // Stone Card 1: Gateway Connection
+        val connCard = cardContainer(cStone, 18)
+        connCard.addView(TextView(this).apply {
+            text = "Gateway Connection"
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 19f
+            setTextColor(cCharcoal)
+        })
+        connCard.addView(TextView(this).apply {
+            text = "HTTPS Render endpoint & DEVICE_BEARER_TOKEN"
+            textSize = 13f
+            setTextColor(cMuted)
+            setPadding(0, dp(2), 0, dp(12))
+        })
 
         val urlInput = EditText(this).apply {
             hint = "HTTPS API URL"
             setText(Config.url(this@MainActivity))
+            typeface = Typeface.MONOSPACE
+            textSize = 13f
+            setTextColor(cCharcoal)
+            setHintTextColor(cMuted)
+            background = roundedBox(cCanvas, 12)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
         val tokenInput = EditText(this).apply {
-            hint = "DEVICE_BEARER_TOKEN (from Render Env)"
+            hint = "DEVICE_BEARER_TOKEN"
             setText(Config.token(this@MainActivity))
-            inputType = 129
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            typeface = Typeface.MONOSPACE
+            textSize = 13f
+            setTextColor(cCharcoal)
+            setHintTextColor(cMuted)
+            background = roundedBox(cCanvas, 12)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
         }
-        root.addView(urlInput, ViewGroup.LayoutParams(-1, -2))
-        root.addView(tokenInput, ViewGroup.LayoutParams(-1, -2))
+        connCard.addView(urlInput)
+        connCard.addView(tokenInput)
 
-        root.addView(Button(this).apply {
-            text = "Save connection"
-            setOnClickListener {
-                Config.save(this@MainActivity, urlInput.text.toString(), tokenInput.text.toString())
-                Toast.makeText(this@MainActivity, "Connection saved", Toast.LENGTH_SHORT).show()
-            }
+        connCard.addView(pillButton("Save Connection ↗", cOrange) {
+            Config.save(this@MainActivity, urlInput.text.toString(), tokenInput.text.toString())
+            Toast.makeText(this@MainActivity, "Connection saved", Toast.LENGTH_SHORT).show()
         })
 
-        root.addView(Button(this).apply {
-            text = "Test server & token"
-            setOnClickListener {
-                val base = urlInput.text.toString().trim().trimEnd('/')
-                val tok = tokenInput.text.toString().trim()
-                if (!base.startsWith("https://") || tok.isBlank()) {
-                    Toast.makeText(this@MainActivity, "Enter https:// URL and DEVICE_BEARER_TOKEN", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                Config.save(this@MainActivity, base, tok)
-                Toast.makeText(this@MainActivity, "Testing (may take ~30s if Render wakes)...", Toast.LENGTH_SHORT).show()
-                val payload = JSONObject().apply {
-                    put("package_name", "com.google.android.apps.messaging")
-                    put("title", "PersonalOS Check")
-                    put("text", "Connection verification ping")
-                    put("posted_at", Instant.now().toString())
-                    put("event_id", "ping-${System.currentTimeMillis()}")
-                }
-                val req = Request.Builder()
-                    .url("$base/v1/ingest/notification")
-                    .header("Authorization", "Bearer $tok")
-                    .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                    .build()
-                client.newCall(req).enqueue(object : Callback {
-                    override fun onFailure(call: Call, e: IOException) {
-                        runOnUiThread {
-                            Config.setLastStatus(this@MainActivity, "Test failed: ${e.message}")
-                            refreshStatusLabels()
-                            Toast.makeText(this@MainActivity, "Failed: ${e.message}", Toast.LENGTH_LONG).show()
-                        }
+        connCard.addView(pillButton("Test Server & Token ↗", cCharcoal) {
+            val base = urlInput.text.toString().trim().trimEnd('/')
+            val tok = tokenInput.text.toString().trim()
+            if (!base.startsWith("https://") || tok.isBlank()) {
+                Toast.makeText(this@MainActivity, "Enter https:// URL and DEVICE_BEARER_TOKEN", Toast.LENGTH_SHORT).show()
+                return@pillButton
+            }
+            Config.save(this@MainActivity, base, tok)
+            lastSyncView.text = "Testing connection (may take ~30s if Render wakes)..."
+            val payload = JSONObject().apply {
+                put("package_name", "com.google.android.apps.messaging")
+                put("title", "PersonalOS Check")
+                put("text", "Connection verification ping")
+                put("posted_at", Instant.now().toString())
+                put("event_id", "ping-${System.currentTimeMillis()}")
+            }
+            val req = Request.Builder()
+                .url("$base/v1/ingest/notification")
+                .header("Authorization", "Bearer $tok")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(req).enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    runOnUiThread {
+                        Config.setLastStatus(this@MainActivity, "Test failed: ${e.message}")
+                        refreshStatusLabels()
+                        Toast.makeText(this@MainActivity, "Failed: ${e.message}", Toast.LENGTH_LONG).show()
                     }
-                    override fun onResponse(call: Call, response: Response) {
-                        val code = response.code
-                        val body = response.body?.string().orEmpty().take(120)
-                        response.close()
-                        runOnUiThread {
-                            Config.setLastStatus(this@MainActivity, "Test HTTP $code • $body")
-                            refreshStatusLabels()
-                            val msg = if (code == 200) "Token verified! (HTTP 200)" else "HTTP $code: $body"
-                            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
-                        }
-                    }
-                })
-            }
-        })
-
-        root.addView(Button(this).apply {
-            text = "1. Grant notification access"
-            setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        })
-
-        root.addView(Button(this).apply {
-            text = "2. Allow unrestricted battery (Samsung)"
-            setOnClickListener {
-                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = Uri.parse("package:$packageName")
                 }
-                startActivity(intent)
-            }
+                override fun onResponse(call: Call, response: Response) {
+                    val code = response.code
+                    val body = response.body?.string().orEmpty().take(120)
+                    response.close()
+                    runOnUiThread {
+                        Config.setLastStatus(this@MainActivity, "Test HTTP $code • $body")
+                        refreshStatusLabels()
+                        val msg = if (code == 200) "Token verified! (HTTP 200)" else "HTTP $code: $body"
+                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                    }
+                }
+            })
         })
+        root.addView(connCard)
 
-        root.addView(TextView(this).apply {
-            text = "\nAllowed Apps (explicit opt-in):"
-            textSize = 15f
-            setPadding(0, 12, 0, 8)
+        // Stone Card 2: System Permissions
+        val permCard = cardContainer(cStone, 18)
+        permCard.addView(TextView(this).apply {
+            text = "Device Permissions"
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 19f
+            setTextColor(cCharcoal)
+        })
+        permCard.addView(TextView(this).apply {
+            text = "Required for background real-time SMS capture on Samsung One UI"
+            textSize = 13f
+            setTextColor(cMuted)
+            setPadding(0, dp(2), 0, dp(6))
+        })
+        permCard.addView(pillButton("1. Grant Notification Access →", cNavy) {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        })
+        permCard.addView(pillButton("2. Unrestricted Battery (Samsung) →", cCharcoal) {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(intent)
+        })
+        root.addView(permCard)
+
+        // Stone Card 3: Explicit Opt-in App Sources
+        val appsCard = cardContainer(cStone, 18)
+        appsCard.addView(TextView(this).apply {
+            text = "Allowed Apps"
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 19f
+            setTextColor(cCharcoal)
+        })
+        appsCard.addView(TextView(this).apply {
+            text = "Explicit opt-in sources · OTPs are filtered on-device & server-side"
+            textSize = 13f
+            setTextColor(cMuted)
+            setPadding(0, dp(2), 0, dp(10))
         })
 
         val enabled = Config.enabledPackages(this)
+        val thumbTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(cOrange, cMuted)
+        )
+        val trackTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(cPeriwinkle, cStone)
+        )
+
         for ((pkg, label) in Config.KNOWN_PACKAGES) {
-            val cb = CheckBox(this).apply {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = roundedBox(cCanvas, 12)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            textCol.addView(TextView(this).apply {
                 text = label
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(cCharcoal)
+            })
+            textCol.addView(TextView(this).apply {
+                text = pkg
+                typeface = Typeface.MONOSPACE
+                textSize = 10.5f
+                setTextColor(cMuted)
+            })
+            val sw = Switch(this).apply {
                 isChecked = pkg in enabled
+                thumbTintList = thumbTint
+                trackTintList = trackTint
                 setOnCheckedChangeListener { _, isChecked ->
                     Config.setPackageEnabled(this@MainActivity, pkg, isChecked)
                 }
             }
-            root.addView(cb)
+            row.addView(textCol)
+            row.addView(sw)
+            appsCard.addView(row)
         }
+        root.addView(appsCard)
 
+        // Minimal Footer
         root.addView(TextView(this).apply {
-            setPadding(0, 16, 0, 0)
-            text = "Only selected apps are monitored. OTP messages are filtered on-device and server-side. On Android 13+, if Notification Access is greyed out, open App Info -> ⋮ -> Allow restricted settings."
-            textSize = 12.5f
+            text = "PersonalOS · Private StreamableHTTP MCP Connector"
+            typeface = Typeface.MONOSPACE
+            textSize = 11f
+            setTextColor(cMuted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(24), 0, 0)
         })
 
         setContentView(scroll)
+
+        scroll.setOnApplyWindowInsetsListener { v, insets ->
+            @Suppress("DEPRECATION")
+            val top = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.getInsets(android.view.WindowInsets.Type.systemBars()).top
+            } else {
+                insets.systemWindowInsetTop
+            }
+            @Suppress("DEPRECATION")
+            val bottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom
+            } else {
+                insets.systemWindowInsetBottom
+            }
+            root.setPadding(dp(20), top + dp(16), dp(20), bottom + dp(28))
+            insets
+        }
+
+        @Suppress("DEPRECATION")
+        run {
+            window.statusBarColor = cCanvas
+            window.navigationBarColor = cCanvas
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.insetsController?.setSystemBarsAppearance(
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                )
+            } else {
+                window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            }
+        }
+
         refreshStatusLabels()
     }
 }
