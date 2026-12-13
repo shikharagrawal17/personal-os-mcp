@@ -7,22 +7,28 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 object ReminderScheduler {
-    const val CHANNEL_ID = "personalos_reminders_v1"
+    const val CHANNEL_ID = "personalos_reminders_v2"
     const val ACTION_TRIGGER = "com.personal.os.ACTION_TRIGGER_REMINDER"
     const val ACTION_COMPLETE = "com.personal.os.ACTION_COMPLETE_REMINDER"
+    const val ACTION_SNOOZE = "com.personal.os.ACTION_SNOOZE_REMINDER"
 
     private val VIBRATION_PATTERN = longArrayOf(0, 350, 180, 350, 180, 450)
     private val DISPLAY_FMT = DateTimeFormatter.ofPattern("dd MMM, hh:mm a")
+    private val ACCENT_ORANGE = Color.parseColor("#FF5900")
 
     fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -30,7 +36,7 @@ object ReminderScheduler {
 
         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val audioAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
@@ -44,9 +50,20 @@ object ReminderScheduler {
             vibrationPattern = VIBRATION_PATTERN
             setSound(soundUri, audioAttrs)
             enableLights(true)
+            lightColor = ACCENT_ORANGE
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         nm.createNotificationChannel(channel)
+    }
+
+    private fun launcherBitmap(ctx: Context): Bitmap? {
+        val drawable = ContextCompat.getDrawable(ctx, R.mipmap.ic_launcher) ?: return null
+        val size = (48 * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(96)
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        return bmp
     }
 
     private fun triggerIntent(ctx: Context, id: Int, title: String, notes: String, dueAt: String): PendingIntent {
@@ -71,7 +88,6 @@ object ReminderScheduler {
         val key = "$id:$dueAtIso"
 
         if (triggerAtMillis <= now) {
-            // Fire right away if recently due (within 2 hours) and not fired yet
             if (now - triggerAtMillis <= 2 * 60 * 60 * 1000L && key !in Config.firedReminderKeys(ctx)) {
                 Config.markReminderFired(ctx, key)
                 showReminderNotification(ctx, id, title, notes)
@@ -92,7 +108,6 @@ object ReminderScheduler {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
         } else {
-            // setAlarmClock wakes Samsung Doze reliably at exact second
             val info = AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent)
             am.setAlarmClock(info, pi)
         }
@@ -127,7 +142,6 @@ object ReminderScheduler {
             }
         }
 
-        // Cancel alarms for reminders that were completed/removed
         val prevIds = Config.scheduledReminderIds(ctx)
         for (oldId in prevIds) {
             if (oldId !in activeIds) {
@@ -154,22 +168,36 @@ object ReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val cleanTitle = title.ifBlank { "PersonalOS Reminder" }
+        val cleanNotes = notes.ifBlank { "Scheduled reminder from PersonalOS" }
+
         val builder = NotificationCompat.Builder(ctx, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(title.ifBlank { "PersonalOS Reminder" })
-            .setContentText(notes.ifBlank { "Scheduled reminder from PersonalOS" })
-            .setStyle(NotificationCompat.BigTextStyle().bigText(notes.ifBlank { "Scheduled reminder from PersonalOS" }))
+            .setSmallIcon(R.drawable.ic_stat_personalos)
+            .setColor(ACCENT_ORANGE)
+            .setLargeIcon(launcherBitmap(ctx))
+            .setSubText("PersonalOS")
+            .setContentTitle(cleanTitle)
+            .setContentText(cleanNotes)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(cleanTitle)
+                    .bigText(cleanNotes)
+            )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setVibrate(VIBRATION_PATTERN)
             .setAutoCancel(true)
             .setContentIntent(openPi)
 
+        val notifId = reminderId.coerceAtLeast(9001)
+
         if (reminderId > 0) {
             val doneIntent = Intent(ctx, ReminderAlarmReceiver::class.java).apply {
                 action = ACTION_COMPLETE
                 putExtra("reminder_id", reminderId)
+                putExtra("notif_id", notifId)
             }
             val donePi = PendingIntent.getBroadcast(
                 ctx,
@@ -177,9 +205,24 @@ object ReminderScheduler {
                 doneIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            builder.addAction(android.R.drawable.ic_menu_send, "Mark Done", donePi)
+            builder.addAction(0, "Mark Done", donePi)
         }
 
-        nm.notify(reminderId.coerceAtLeast(9001), builder.build())
+        val snoozeIntent = Intent(ctx, ReminderAlarmReceiver::class.java).apply {
+            action = ACTION_SNOOZE
+            putExtra("reminder_id", reminderId)
+            putExtra("notif_id", notifId)
+            putExtra("title", cleanTitle)
+            putExtra("notes", cleanNotes)
+        }
+        val snoozePi = PendingIntent.getBroadcast(
+            ctx,
+            reminderId + 400000,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        builder.addAction(0, "Snooze 10m", snoozePi)
+
+        nm.notify(notifId, builder.build())
     }
 }

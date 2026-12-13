@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from .api import router as api_router
 from .config import settings
 from .db import init_db
@@ -9,6 +9,7 @@ from .mcp_server import McpAuthMiddleware, mcp
 from .oauth import router as oauth_router
 
 STATIC_INDEX = Path(__file__).parent / "static" / "index.html"
+STATIC_FAVICON = Path(__file__).parent / "static" / "favicon.svg"
 
 
 @asynccontextmanager
@@ -22,6 +23,14 @@ app = FastAPI(title="PersonalOS Unified Gateway", version="0.2.0", lifespan=life
 app.include_router(api_router)
 app.include_router(oauth_router)
 app.add_middleware(McpAuthMiddleware)
+
+
+@app.get("/favicon.svg", include_in_schema=False)
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    if STATIC_FAVICON.exists():
+        return Response(content=STATIC_FAVICON.read_text(encoding="utf-8"), media_type="image/svg+xml")
+    return Response(status_code=204)
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
