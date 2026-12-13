@@ -16,13 +16,14 @@
       --accent-hover: #2563eb;
       --good: #10b981;
       --warn: #f59e0b;
+      --bad: #ef4444;
     }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
     header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
     .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #1e3a8a; color: #93c5fd; }
-    .auth-bar { display: flex; gap: 8px; align-items: center; }
+    .auth-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     input, select, textarea { background: #0f172a; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
     button { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; font-size: 13px; }
     button:hover { background: var(--accent-hover); }
@@ -30,8 +31,11 @@
     nav { display: flex; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--border); overflow-x: auto; }
     nav button { background: transparent; color: var(--muted); border: 1px solid transparent; }
     nav button.active { background: var(--card); color: var(--text); border-color: var(--border); }
-    main { max-width: 1080px; margin: 24px auto; padding: 0 20px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    main { max-width: 1120px; margin: 20px auto; padding: 0 20px; }
+    .banner { margin-bottom: 16px; padding: 10px 14px; border-radius: 10px; font-size: 13px; background: #1e293b; border: 1px solid var(--border); color: var(--muted); }
+    .banner.ok { border-color: #065f46; background: #064e3b55; color: #6ee7b7; }
+    .banner.err { border-color: #7f1d1d; background: #7f1d1d55; color: #fca5a5; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
     h2 { margin: 0 0 12px; font-size: 16px; }
     .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #293548; gap: 12px; }
@@ -42,6 +46,10 @@
     .hidden { display: none; }
     .amt-debit { color: #fca5a5; font-weight: 600; }
     .amt-credit { color: #6ee7b7; font-weight: 600; }
+    .bar-wrap { width: 100%; height: 6px; background: #0f172a; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .bar-fill { height: 100%; background: var(--good); border-radius: 999px; }
+    .bar-fill.warn { background: var(--warn); }
+    .bar-fill.bad { background: var(--bad); }
   </style>
 </head>
 <body>
@@ -50,6 +58,7 @@
     <div class="auth-bar">
       <input id="api-token" type="password" placeholder="API_BEARER_TOKEN" style="width:220px"/>
       <button onclick="saveToken()">Connect</button>
+      <button class="secondary" onclick="loadAll()">Refresh</button>
     </div>
   </header>
 
@@ -63,14 +72,24 @@
   </nav>
 
   <main>
+    <div id="status-banner" class="banner">Enter your <code>API_BEARER_TOKEN</code> above and click Connect to load your live data.</div>
+
     <section id="tab-overview" class="grid">
       <div class="card">
+        <h2>Budgets (This Month)</h2>
+        <div id="overview-budgets" class="muted">Waiting for connection...</div>
+      </div>
+      <div class="card">
         <h2>Recent Transactions</h2>
-        <div id="overview-tx" class="muted">Enter API_BEARER_TOKEN above and click Connect.</div>
+        <div id="overview-tx" class="muted">Waiting for connection...</div>
       </div>
       <div class="card">
         <h2>Upcoming Reminders</h2>
         <div id="overview-rem" class="muted">Waiting for connection...</div>
+      </div>
+      <div class="card">
+        <h2>Recent Notes</h2>
+        <div id="overview-notes" class="muted">Waiting for connection...</div>
       </div>
       <div class="card">
         <h2>Today's Habits</h2>
@@ -79,6 +98,16 @@
     </section>
 
     <section id="tab-expenses" class="grid hidden">
+      <div class="card">
+        <h2>Set Monthly Budget</h2>
+        <div class="form-grid">
+          <input id="bud-category" placeholder="Category (e.g. Food & Dining)"/>
+          <input id="bud-limit" type="number" step="0.01" placeholder="Monthly limit"/>
+          <button onclick="saveBudget()">Save Budget</button>
+        </div>
+        <h2 style="margin-top:18px">Budget Status</h2>
+        <div id="budget-list" class="muted">No budgets loaded.</div>
+      </div>
       <div class="card">
         <h2>Add Transaction</h2>
         <div class="form-grid">
@@ -148,13 +177,13 @@
     <section id="tab-gemini" class="grid hidden">
       <div class="card">
         <h2>1. Gemini Web / Mobile (Custom Apps)</h2>
-        <p class="muted">Requires a public HTTPS URL (Cloud Run, Render, Railway, or Cloudflare Tunnel) and OAuth 2.1.</p>
+        <p class="muted">Requires a public HTTPS URL and OAuth 2.1.</p>
         <pre id="gemini-web-info"></pre>
         <p class="muted">Steps: Open <strong>gemini.google.com</strong> → Settings → Connected Apps → Custom Apps → Add MCP URL above → Approve using your <code>OAUTH_ADMIN_PASSCODE</code>.</p>
       </div>
       <div class="card">
         <h2>2. Gemini CLI</h2>
-        <p class="muted">Uses your static <code>MCP_BEARER_TOKEN</code> from <code>.env</code>.</p>
+        <p class="muted">Uses your static <code>MCP_BEARER_TOKEN</code>.</p>
         <pre id="gemini-cli-info"></pre>
       </div>
     </section>
@@ -170,6 +199,18 @@
     const tokenInput = document.getElementById("api-token");
     tokenInput.value = localStorage.getItem("personalos_api_token") || "";
 
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function setBanner(msg, type = "") {
+      const b = document.getElementById("status-banner");
+      b.className = "banner" + (type ? " " + type : "");
+      b.textContent = msg;
+    }
+
     function saveToken() {
       localStorage.setItem("personalos_api_token", tokenInput.value.trim());
       loadAll();
@@ -180,6 +221,7 @@
       document.getElementById("tab-" + name).classList.remove("hidden");
       document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
+      loadAll();
     }
 
     async function api(path, opts = {}) {
@@ -192,14 +234,18 @@
           ...(opts.headers || {})
         }
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(`HTTP ${res.status}: ${txt}`);
+      }
       return res.json();
     }
 
     async function checkHealth() {
       const pill = document.getElementById("health-pill");
       try {
-        await fetch("/health");
+        const res = await fetch("/health");
+        if (!res.ok) throw new Error();
         pill.textContent = "Online";
         pill.style.background = "#064e3b";
         pill.style.color = "#6ee7b7";
@@ -208,96 +254,160 @@
       }
     }
 
+    function renderBudgetHtml(budgetData) {
+      const list = (budgetData && budgetData.budgets) || [];
+      if (!list.length) return "<div class='muted'>No budgets configured yet.</div>";
+      return list.map(b => {
+        const pct = Math.min(Number(b.percent_used || 0), 100);
+        const cls = b.over_budget ? "bad" : pct >= 80 ? "warn" : "";
+        return `
+          <div class="row" style="display:block">
+            <div style="display:flex;justify-content:space-between;gap:12px">
+              <strong>${esc(b.category)}</strong>
+              <span>${esc(b.currency)} ${esc(b.spent)} / ${esc(b.limit)} (${esc(b.percent_used)}%)</span>
+            </div>
+            <div class="bar-wrap"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div>
+            <div class="muted" style="margin-top:4px">Remaining: ${esc(b.currency)} ${esc(b.remaining)}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
     async function loadAll() {
       if (!localStorage.getItem("personalos_api_token")) return;
       try {
-        const [txs, rems, notes, habs] = await Promise.all([
-          api("/v1/transactions?limit=15"),
+        const [txs, budStatus, rems, notes, habs] = await Promise.all([
+          api("/v1/transactions?limit=25"),
+          api("/v1/budgets/status"),
           api("/v1/reminders"),
           api("/v1/notes"),
           api("/v1/habits")
         ]);
+
+        const budHtml = renderBudgetHtml(budStatus);
+        document.getElementById("overview-budgets").innerHTML = budHtml;
+        document.getElementById("budget-list").innerHTML = budHtml;
+
         const txHtml = txs.length ? txs.map(t =>
-          `<div class="row"><div><div>${t.merchant}</div><div class="muted">${t.category}</div></div><div class="amt-${t.direction}">${t.direction === 'credit' ? '+' : '-'}${t.currency} ${t.amount}</div></div>`
+          `<div class="row"><div><div>${esc(t.merchant)}</div><div class="muted">${esc(t.category)} · ${new Date(t.occurred_at).toLocaleString()}</div></div><div class="amt-${esc(t.direction)}">${t.direction === 'credit' ? '+' : '-'}${esc(t.currency)} ${esc(t.amount)}</div></div>`
         ).join("") : "<div class='muted'>No transactions yet.</div>";
         document.getElementById("overview-tx").innerHTML = txHtml;
         document.getElementById("tx-list").innerHTML = txHtml;
 
         const remHtml = rems.length ? rems.map(r =>
-          `<div class="row"><div><div>${r.title}</div><div class="muted">${new Date(r.due_at).toLocaleString()}</div></div><button class="secondary" onclick="doneRem(${r.id})">Done</button></div>`
+          `<div class="row"><div><div>${esc(r.title)}</div><div class="muted">${new Date(r.due_at).toLocaleString()}${r.recurrence ? ' · ' + esc(r.recurrence) : ''}</div></div><button class="secondary" onclick="doneRem(${Number(r.id)})">Done</button></div>`
         ).join("") : "<div class='muted'>No active reminders.</div>";
         document.getElementById("overview-rem").innerHTML = remHtml;
         document.getElementById("rem-list").innerHTML = remHtml;
 
-        document.getElementById("note-list").innerHTML = notes.length ? notes.map(n =>
-          `<div class="row"><div><div><strong>${n.title}</strong></div><div class="muted">${n.content}</div></div><span class="muted">${n.tags}</span></div>`
+        const noteHtml = notes.length ? notes.map(n =>
+          `<div class="row"><div><div><strong>${esc(n.title)}</strong></div><div class="muted">${esc(n.content)}</div></div><span class="muted">${esc(n.tags)}</span></div>`
         ).join("") : "<div class='muted'>No notes yet.</div>";
+        document.getElementById("overview-notes").innerHTML = noteHtml;
+        document.getElementById("note-list").innerHTML = noteHtml;
 
         const habHtml = habs.length ? habs.map(h =>
-          `<div class="row"><div><div>${h.name}</div><div class="muted">Target: ${h.target_per_day} ${h.unit}</div></div><div><strong>${h.today_count}/${h.target_per_day}</strong></div></div>`
+          `<div class="row"><div><div>${esc(h.name)}</div><div class="muted">Target: ${esc(h.target_per_day)} ${esc(h.unit)}</div></div><div><strong>${esc(h.today_count)}/${esc(h.target_per_day)}</strong></div></div>`
         ).join("") : "<div class='muted'>No habits tracked yet.</div>";
         document.getElementById("overview-hab").innerHTML = habHtml;
         document.getElementById("hab-list").innerHTML = habHtml;
+
+        setBanner(`Synced at ${new Date().toLocaleTimeString()} · ${budStatus.budgets.length} budget(s), ${txs.length} transaction(s), ${rems.length} reminder(s), ${notes.length} note(s), ${habs.length} habit(s).`, "ok");
       } catch (e) {
-        console.error(e);
+        setBanner(`Could not load data: ${e.message}. Check your API_BEARER_TOKEN in Render Environment.`, "err");
+      }
+    }
+
+    async function saveBudget() {
+      try {
+        await api("/v1/budgets", {
+          method: "POST",
+          body: JSON.stringify({
+            category: document.getElementById("bud-category").value,
+            monthly_limit: parseFloat(document.getElementById("bud-limit").value)
+          })
+        });
+        await loadAll();
+      } catch (e) {
+        setBanner(e.message, "err");
       }
     }
 
     async function addTx() {
-      await api("/v1/transactions", {
-        method: "POST",
-        body: JSON.stringify({
-          amount: parseFloat(document.getElementById("tx-amount").value),
-          merchant: document.getElementById("tx-merchant").value,
-          category: document.getElementById("tx-category").value,
-          direction: document.getElementById("tx-direction").value
-        })
-      });
-      loadAll();
+      try {
+        await api("/v1/transactions", {
+          method: "POST",
+          body: JSON.stringify({
+            amount: parseFloat(document.getElementById("tx-amount").value),
+            merchant: document.getElementById("tx-merchant").value,
+            category: document.getElementById("tx-category").value,
+            direction: document.getElementById("tx-direction").value
+          })
+        });
+        await loadAll();
+      } catch (e) {
+        setBanner(e.message, "err");
+      }
     }
 
     async function addRem() {
-      const dueLocal = document.getElementById("rem-due").value;
-      await api("/v1/reminders", {
-        method: "POST",
-        body: JSON.stringify({
-          title: document.getElementById("rem-title").value,
-          due_at: new Date(dueLocal).toISOString(),
-          recurrence: document.getElementById("rem-rec").value || null,
-          notes: document.getElementById("rem-notes").value || null
-        })
-      });
-      loadAll();
+      try {
+        const dueLocal = document.getElementById("rem-due").value;
+        await api("/v1/reminders", {
+          method: "POST",
+          body: JSON.stringify({
+            title: document.getElementById("rem-title").value,
+            due_at: new Date(dueLocal).toISOString(),
+            recurrence: document.getElementById("rem-rec").value || null,
+            notes: document.getElementById("rem-notes").value || null
+          })
+        });
+        await loadAll();
+      } catch (e) {
+        setBanner(e.message, "err");
+      }
     }
 
     async function doneRem(id) {
-      await api(`/v1/reminders/${id}/complete`, { method: "PATCH" });
-      loadAll();
+      try {
+        await api(`/v1/reminders/${id}/complete`, { method: "PATCH" });
+        await loadAll();
+      } catch (e) {
+        setBanner(e.message, "err");
+      }
     }
 
     async function addNote() {
-      await api("/v1/notes", {
-        method: "POST",
-        body: JSON.stringify({
-          title: document.getElementById("note-title").value,
-          content: document.getElementById("note-content").value,
-          tags: document.getElementById("note-tags").value
-        })
-      });
-      loadAll();
+      try {
+        await api("/v1/notes", {
+          method: "POST",
+          body: JSON.stringify({
+            title: document.getElementById("note-title").value,
+            content: document.getElementById("note-content").value,
+            tags: document.getElementById("note-tags").value
+          })
+        });
+        await loadAll();
+      } catch (e) {
+        setBanner(e.message, "err");
+      }
     }
 
     async function logHab() {
-      await api("/v1/habits/log", {
-        method: "POST",
-        body: JSON.stringify({
-          name: document.getElementById("hab-name").value,
-          count: parseInt(document.getElementById("hab-count").value || "1", 10),
-          target_per_day: parseInt(document.getElementById("hab-target").value || "1", 10),
-          unit: document.getElementById("hab-unit").value || "times"
-        })
-      });
-      loadAll();
+      try {
+        await api("/v1/habits/log", {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("hab-name").value,
+            count: parseInt(document.getElementById("hab-count").value || "1", 10),
+            target_per_day: parseInt(document.getElementById("hab-target").value || "1", 10),
+            unit: document.getElementById("hab-unit").value || "times"
+          })
+        });
+        await loadAll();
+      } catch (e) {
+        setBanner(e.message, "err");
+      }
     }
 
     checkHealth();

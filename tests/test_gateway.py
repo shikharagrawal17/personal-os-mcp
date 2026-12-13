@@ -84,6 +84,13 @@ def test_ingest_transactions_budgets_notes_habits_reminders(client):
     assert b.status_code == 200
     assert b.json()["category"] == "Food & Dining"
 
+    bs = client.get(
+        "/v1/budgets/status?month=2026-12",
+        headers={"Authorization": "Bearer test-api-token"},
+    )
+    assert bs.status_code == 200
+    assert bs.json()["budgets"][0]["spent"] == "350.00"
+
     # Notes
     n = client.post(
         "/v1/notes",

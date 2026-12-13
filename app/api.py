@@ -151,6 +151,44 @@ def list_budgets():
         ]
 
 
+@router.get("/v1/budgets/status", dependencies=[Depends(require_api)])
+def budget_status_api(month: str = ""):
+    target_month = month.strip() or datetime.now(timezone.utc).strftime("%Y-%m")
+    try:
+        start = datetime.strptime(target_month, "%Y-%m").replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise HTTPException(400, "month must be YYYY-MM")
+    end = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
+    with SessionLocal() as db:
+        budgets = db.scalars(select(Budget).order_by(Budget.category.asc())).all()
+        spent_rows = db.execute(
+            select(Transaction.category, func.sum(Transaction.amount))
+            .where(
+                Transaction.direction == "debit",
+                Transaction.occurred_at >= start,
+                Transaction.occurred_at < end,
+            )
+            .group_by(Transaction.category)
+        ).all()
+        spent_map = {c.lower(): a for c, a in spent_rows}
+        items = []
+        for b in budgets:
+            spent = spent_map.get(b.category.lower(), Decimal("0"))
+            pct = float((spent / b.monthly_limit) * 100) if b.monthly_limit > 0 else 0.0
+            items.append(
+                {
+                    "category": b.category,
+                    "currency": b.currency,
+                    "limit": str(b.monthly_limit),
+                    "spent": str(spent),
+                    "remaining": str(b.monthly_limit - spent),
+                    "percent_used": round(pct, 1),
+                    "over_budget": spent > b.monthly_limit,
+                }
+            )
+        return {"month": target_month, "budgets": items}
+
+
 @router.post("/v1/budgets", dependencies=[Depends(require_api)])
 def upsert_budget(p: BudgetIn):
     cat = p.category.strip()[:80]
