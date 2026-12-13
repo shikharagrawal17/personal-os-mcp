@@ -11,7 +11,13 @@ from .parser import parse_notification
 from .security import require_api, require_device
 
 router = APIRouter()
-ALLOWED_PACKAGES = {"com.google.android.apps.messaging"}
+ALLOWED_PACKAGES = {
+    "com.google.android.apps.messaging",
+    "com.samsung.android.messaging",
+    "com.google.android.apps.nbu.paisa.user",
+    "com.phonepe.app",
+    "net.one97.paytm",
+}
 
 
 class NotificationIn(BaseModel):

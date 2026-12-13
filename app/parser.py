@@ -5,7 +5,10 @@ from .categorizer import infer_category, is_recurring_hint
 OTP = re.compile(r"\b(otp|one.?time password|verification code|authentication code|do not share)\b", re.I)
 AMOUNT = re.compile(r"(?:INR|Rs\.?|₹|USD|\$)\s*([0-9,]+(?:\.\d{1,2})?)", re.I)
 REF = re.compile(r"(?:UPI Ref(?:erence)?|Txn(?:\s*ID)?|UTR|Ref(?:erence)?(?:\s*No\.?)?)[\s:#-]*([A-Za-z0-9-]{6,})", re.I)
-MERCHANT = re.compile(r"(?:\bat\b|\bto\b|\btowards\b|\bvia\b)\s+([A-Za-z0-9 &._*-]{2,45}?)(?=\s*(?:\bon\b|\bvia\b|\bref\b|\bupi\b|\.|\n|$))", re.I)
+MERCHANT = re.compile(
+    r"(?:\bat\b|\bto\b|\bfrom\b|\btowards\b|\bvia\b)\s+([A-Za-z0-9 &._*-]{2,45}?)(?=\s*(?:\bon\b|\bvia\b|\bref\b|\bupi\b|\bfor\b|\.|\n|$))",
+    re.I,
+)
 DEBIT = re.compile(r"debited|spent|purchase|paid|payment of|sent|withdrawn|charged", re.I)
 CREDIT = re.compile(r"credited|received|refund|cashback|deposited", re.I)
 
