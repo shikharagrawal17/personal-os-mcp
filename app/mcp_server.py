@@ -1,6 +1,7 @@
 import os
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from typing import Optional
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import func, or_, select
@@ -13,6 +14,7 @@ from .db import SessionLocal, init_db
 from .models import Budget, Habit, HabitLog, Note, Reminder, Transaction
 from .push import notify_devices_sync_reminders
 from .security import verify_mcp_bearer_or_oauth
+from . import services
 
 mcp = FastMCP(
     "PersonalOS",
@@ -45,8 +47,10 @@ class McpAuthMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+# ---------------- Finance, Budgets, Subscriptions & Splits ----------------
+
 @mcp.tool()
-def get_transactions(limit: int = 30, direction: str = "all", category: str = "") -> list[dict]:
+def get_transactions(limit: int = 30, direction: str = "all", category: str = "") -> list:
     """List recent transactions; direction is all, debit, or credit, with optional category filter."""
     with SessionLocal() as db:
         q = select(Transaction).order_by(Transaction.occurred_at.desc()).limit(min(max(limit, 1), 200))
@@ -177,6 +181,54 @@ def budget_status(month: str = "") -> dict:
 
 
 @mcp.tool()
+def add_subscription(
+    name: str,
+    amount: float,
+    cadence: str = "monthly",
+    next_due_date: str = "",
+    category: str = "",
+    auto_pay: bool = True,
+    notes: str = "",
+) -> dict:
+    """Track a recurring subscription, SIP, rent, or utility bill. cadence: weekly, monthly, quarterly, yearly; next_due_date: YYYY-MM-DD."""
+    return services.upsert_subscription(
+        name=name,
+        amount=amount,
+        cadence=cadence,
+        next_due_date=next_due_date or None,
+        category=category,
+        auto_pay=auto_pay,
+        notes=notes,
+    )
+
+
+@mcp.tool()
+def list_subscriptions(within_days: int = 0) -> list:
+    """List active recurring bills/subscriptions; pass within_days > 0 to filter upcoming renewals."""
+    return services.list_subscriptions(within_days=within_days if within_days > 0 else None)
+
+
+@mcp.tool()
+def add_split(person: str, amount: float, direction: str = "owed_to_me", description: str = "") -> dict:
+    """Record a shared expense / IOU. direction is 'owed_to_me' (they owe user) or 'i_owe' (user owes them)."""
+    return services.add_split(person=person, amount=amount, direction=direction, description=description)
+
+
+@mcp.tool()
+def split_balances() -> dict:
+    """Summarise net unsettled IOU balances ('who owes whom') grouped by person."""
+    return services.split_balances()
+
+
+@mcp.tool()
+def settle_split(person: str = "", split_id: int = 0) -> dict:
+    """Mark unsettled splits as settled by split_id or person name."""
+    return services.settle_split(split_id=split_id if split_id > 0 else None, person=person or None)
+
+
+# ---------------- Reminders & Tasks ----------------
+
+@mcp.tool()
 def create_reminder(title: str, due_at: str, notes: str = "", recurrence: str = "") -> dict:
     """Create a reminder; due_at must be ISO-8601 with timezone. Optional recurrence: daily, weekly, monthly."""
     when = datetime.fromisoformat(due_at)
@@ -203,7 +255,7 @@ def create_reminder(title: str, due_at: str, notes: str = "", recurrence: str = 
 
 
 @mcp.tool()
-def list_reminders(include_completed: bool = False) -> list[dict]:
+def list_reminders(include_completed: bool = False) -> list:
     """List reminders ordered by due date."""
     with SessionLocal() as db:
         q = select(Reminder).order_by(Reminder.due_at.asc())
@@ -243,8 +295,28 @@ def complete_reminder(reminder_id: int) -> dict:
 
 
 @mcp.tool()
+def add_task(title: str, project: str = "Inbox", priority: str = "P2", due_at: str = "", notes: str = "") -> dict:
+    """Create a task with project grouping (Work, CFA, Personal, Career) and priority (P0, P1, P2, P3)."""
+    return services.create_task(title=title, project=project, priority=priority, due_at=due_at or None, notes=notes)
+
+
+@mcp.tool()
+def list_tasks(status: str = "open", project: str = "", priority: str = "") -> list:
+    """List tasks sorted by priority and due date; status can be open, todo, in_progress, done, or all."""
+    return services.list_tasks(status=status, project=project, priority=priority)
+
+
+@mcp.tool()
+def update_task_status(task_id: int, status: str) -> dict:
+    """Move a task to todo, in_progress, or done."""
+    return services.update_task_status(task_id=task_id, status=status)
+
+
+# ---------------- Second Brain (Notes, Bookmarks, Document Vault) ----------------
+
+@mcp.tool()
 def save_note(title: str, content: str, tags: str = "", pinned: bool = False) -> dict:
-    """Save a personal note or bookmark to your Second Brain."""
+    """Save a personal note or reference snippet to your Second Brain."""
     with SessionLocal() as db:
         row = Note(title=title[:200], content=content, tags=tags[:240], pinned=pinned)
         db.add(row)
@@ -254,7 +326,7 @@ def save_note(title: str, content: str, tags: str = "", pinned: bool = False) ->
 
 
 @mcp.tool()
-def search_notes(query: str, limit: int = 20) -> list[dict]:
+def search_notes(query: str, limit: int = 20) -> list:
     """Search personal notes by title, content, or tag."""
     q_like = f"%{query.strip()}%"
     with SessionLocal() as db:
@@ -268,7 +340,7 @@ def search_notes(query: str, limit: int = 20) -> list[dict]:
 
 
 @mcp.tool()
-def list_notes(limit: int = 20) -> list[dict]:
+def list_notes(limit: int = 20) -> list:
     """List recent personal notes."""
     with SessionLocal() as db:
         rows = db.scalars(
@@ -276,6 +348,44 @@ def list_notes(limit: int = 20) -> list[dict]:
         ).all()
         return [{"id": r.id, "title": r.title, "content": r.content, "tags": r.tags, "pinned": r.pinned} for r in rows]
 
+
+@mcp.tool()
+def save_bookmark(title: str, url: str, tags: str = "", summary: str = "") -> dict:
+    """Save a URL/article/repo to your reading list / bookmark inbox."""
+    return services.save_bookmark(title=title, url=url, tags=tags, summary=summary)
+
+
+@mcp.tool()
+def list_bookmarks(unread_only: bool = False, query: str = "") -> list:
+    """List saved bookmarks/reading list items."""
+    return services.list_bookmarks(unread_only=unread_only, q=query)
+
+
+@mcp.tool()
+def mark_bookmark_read(bookmark_id: int) -> dict:
+    """Mark a bookmark as read."""
+    return services.mark_bookmark_read(bookmark_id)
+
+
+@mcp.tool()
+def add_doc_expiry(title: str, doc_type: str = "other", expiry_date: str = "", reminder_days_before: int = 30, notes: str = "") -> dict:
+    """Track renewal/expiry dates for Passport, License, Insurance, Tax, or Warranties (YYYY-MM-DD)."""
+    return services.add_doc_expiry(
+        title=title,
+        doc_type=doc_type,
+        expiry_date=expiry_date or None,
+        reminder_days_before=reminder_days_before,
+        notes=notes,
+    )
+
+
+@mcp.tool()
+def list_doc_expiries(within_days: int = 0) -> list:
+    """List tracked document expiry dates; pass within_days > 0 to filter upcoming expiries."""
+    return services.list_doc_expiries(within_days=within_days if within_days > 0 else None)
+
+
+# ---------------- Habits & Health ----------------
 
 @mcp.tool()
 def log_habit(name: str, count: int = 1, target_per_day: int = 1, unit: str = "times", notes: str = "") -> dict:
@@ -307,57 +417,101 @@ def log_habit(name: str, count: int = 1, target_per_day: int = 1, unit: str = "t
 
 
 @mcp.tool()
-def habit_streaks() -> list[dict]:
+def habit_streaks() -> list:
     """List tracked habits with today's count and consecutive-day streak."""
-    today = date.today()
-    with SessionLocal() as db:
-        habits = db.scalars(select(Habit).order_by(Habit.name.asc())).all()
-        results = []
-        for h in habits:
-            logs = db.scalars(
-                select(HabitLog).where(HabitLog.habit_id == h.id).order_by(HabitLog.log_date.desc()).limit(60)
-            ).all()
-            by_day = {l.log_date: l.count for l in logs}
-            streak = 0
-            cursor = today if by_day.get(today, 0) >= h.target_per_day else today - timedelta(days=1)
-            while by_day.get(cursor, 0) >= h.target_per_day:
-                streak += 1
-                cursor -= timedelta(days=1)
-            results.append(
-                {
-                    "name": h.name,
-                    "today_count": by_day.get(today, 0),
-                    "target_per_day": h.target_per_day,
-                    "unit": h.unit,
-                    "streak_days": streak,
-                }
-            )
-        return results
+    return services.compute_habit_streaks()
+
+
+@mcp.tool()
+def log_health(metric: str, value: float, unit: str = "", notes: str = "", log_date: str = "") -> dict:
+    """Log health/fitness metric (e.g. sleep_hrs, workout, weight_kg, steps, mood)."""
+    return services.log_health(metric=metric, value=value, unit=unit, notes=notes, log_date=log_date or None)
+
+
+@mcp.tool()
+def health_summary(days: int = 14) -> dict:
+    """Get averages and recent health/fitness logs over the last N days."""
+    return services.health_summary(days=days)
+
+
+# ---------------- Career & Personal CRM ----------------
+
+@mcp.tool()
+def log_job_application(
+    company: str,
+    role: str,
+    location: str = "",
+    status: str = "applied",
+    url: str = "",
+    fit_score: int = 0,
+    follow_up_date: str = "",
+    notes: str = "",
+) -> dict:
+    """Track a job application (status: saved, applied, oa, interview, offer, rejected)."""
+    return services.log_job_application(
+        company=company,
+        role=role,
+        location=location,
+        status=status,
+        url=url,
+        fit_score=fit_score,
+        follow_up_date=follow_up_date or None,
+        notes=notes,
+    )
+
+
+@mcp.tool()
+def list_job_applications(status: str = "all") -> list:
+    """List tracked job applications and interview pipelines."""
+    return services.list_job_applications(status=status)
+
+
+@mcp.tool()
+def update_job_status(job_id: int, status: str, notes: str = "") -> dict:
+    """Update a tracked job application status (saved, applied, oa, interview, offer, rejected)."""
+    return services.update_job_status(job_id=job_id, status=status, notes=notes)
+
+
+@mcp.tool()
+def upsert_contact(
+    name: str,
+    relationship: str = "peer",
+    company: str = "",
+    contact_info: str = "",
+    last_contacted: str = "",
+    cadence_days: int = 45,
+    notes: str = "",
+) -> dict:
+    """Add or update a person in your Personal CRM and record last contact date (YYYY-MM-DD)."""
+    return services.upsert_contact(
+        name=name,
+        relationship=relationship,
+        company=company,
+        contact_info=contact_info,
+        last_contacted=last_contacted or None,
+        cadence_days=cadence_days,
+        notes=notes,
+    )
+
+
+@mcp.tool()
+def contacts_to_ping(only_overdue: bool = True) -> list:
+    """List CRM contacts due for a catch-up message (or all contacts when only_overdue=false)."""
+    return services.list_contacts(only_overdue=only_overdue)
+
+
+# ---------------- Cross-OS Search & Unified Briefing ----------------
+
+@mcp.tool()
+def search_everything(query: str, limit: int = 25) -> dict:
+    """Universal search across transactions, tasks, reminders, notes, bookmarks, subscriptions, splits, jobs, docs, and contacts."""
+    return services.search_everything(query=query, limit=limit)
 
 
 @mcp.tool()
 def daily_briefing() -> dict:
-    """Return a concise personal briefing: upcoming reminders, recent spending, pinned notes, and habits."""
-    now = datetime.now(timezone.utc)
-    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    with SessionLocal() as db:
-        upcoming = db.scalars(
-            select(Reminder).where(Reminder.completed.is_(False)).order_by(Reminder.due_at.asc()).limit(10)
-        ).all()
-        month_spend = db.scalar(
-            select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-                Transaction.direction == "debit", Transaction.occurred_at >= month_start
-            )
-        )
-        pinned = db.scalars(select(Note).where(Note.pinned.is_(True)).order_by(Note.updated_at.desc()).limit(5)).all()
-    return {
-        "generated_at": now.isoformat(),
-        "month_to_date_spending": str(month_spend or 0),
-        "currency": settings.default_currency,
-        "upcoming_reminders": [{"id": r.id, "title": r.title, "due_at": r.due_at.isoformat()} for r in upcoming],
-        "pinned_notes": [{"id": n.id, "title": n.title} for n in pinned],
-        "habits": habit_streaks(),
-    }
+    """Return a unified personal briefing across spend, open tasks, reminders, upcoming bills, IOUs, reading list, jobs, expiring docs, CRM, habits, and health."""
+    return services.unified_briefing()
 
 
 def main():

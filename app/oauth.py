@@ -5,6 +5,7 @@ import json
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
+from typing import List, Optional
 from urllib.parse import urlencode
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -29,7 +30,7 @@ def _base_url(request: Request) -> str:
     return f"{proto}://{host}".rstrip("/")
 
 
-def _verify_pkce(verifier: str, challenge: str | None, method: str | None) -> bool:
+def _verify_pkce(verifier: str, challenge: Optional[str], method: Optional[str]) -> bool:
     if not challenge:
         return True
     if (method or "plain").upper() == "S256":
@@ -41,10 +42,10 @@ def _verify_pkce(verifier: str, challenge: str | None, method: str | None) -> bo
 
 class DynamicClientRegisterIn(BaseModel):
     client_name: str = "Gemini Custom App"
-    redirect_uris: list[str]
-    grant_types: list[str] | None = None
-    response_types: list[str] | None = None
-    token_endpoint_auth_method: str | None = "none"
+    redirect_uris: List[str]
+    grant_types: Optional[List[str]] = None
+    response_types: Optional[List[str]] = None
+    token_endpoint_auth_method: Optional[str] = "none"
 
 
 @router.get("/.well-known/oauth-protected-resource")

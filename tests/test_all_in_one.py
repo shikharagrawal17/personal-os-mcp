@@ -1,0 +1,232 @@
+import importlib.util
+import os
+import sys
+import tempfile
+import types
+from datetime import date, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+_tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+_tmp_db.close()
+os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.name}"
+os.environ["API_BEARER_TOKEN"] = "test-api-token"
+os.environ["DEVICE_BEARER_TOKEN"] = "test-device-token"
+os.environ["MCP_BEARER_TOKEN"] = "test-mcp-token"
+os.environ["OAUTH_ADMIN_PASSCODE"] = "test-passcode"
+
+_REGISTERED_TOOLS: list[str] = []
+
+if importlib.util.find_spec("mcp") is None:
+    mcp_pkg = types.ModuleType("mcp")
+    mcp_server_pkg = types.ModuleType("mcp.server")
+    fastmcp_mod = types.ModuleType("mcp.server.fastmcp")
+    transport_mod = types.ModuleType("mcp.server.transport_security")
+
+    class _FakeFastMCP:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def tool(self):
+            def _decorator(fn):
+                _REGISTERED_TOOLS.append(fn.__name__)
+                return fn
+
+            return _decorator
+
+        def streamable_http_app(self):
+            return None
+
+    class _FakeTransportSecuritySettings:
+        def __init__(self, **kwargs):
+            pass
+
+    fastmcp_mod.FastMCP = _FakeFastMCP
+    transport_mod.TransportSecuritySettings = _FakeTransportSecuritySettings
+    sys.modules["mcp"] = mcp_pkg
+    sys.modules["mcp.server"] = mcp_server_pkg
+    sys.modules["mcp.server.fastmcp"] = fastmcp_mod
+    sys.modules["mcp.server.transport_security"] = transport_mod
+
+from app.api import app as api_app  # noqa: E402
+from app import mcp_server  # noqa: E402
+
+API_HDR = {"Authorization": "Bearer test-api-token"}
+DEV_HDR = {"Authorization": "Bearer test-device-token"}
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(api_app) as c:
+        yield c
+
+
+def test_rest_tasks_subs_splits(client):
+    assert client.get("/health").status_code == 200
+
+    # Tasks
+    r = client.post(
+        "/v1/tasks",
+        headers=API_HDR,
+        json={"title": "Ship PersonalOS 2.0", "project": "PersonalOS", "priority": "P0"},
+    )
+    assert r.status_code == 200
+    task_id = r.json()["id"]
+    assert client.get("/v1/tasks", headers=API_HDR).json()[0]["priority"] == "P0"
+    upd = client.patch(f"/v1/tasks/{task_id}/status", headers=API_HDR, json={"status": "done"}).json()
+    assert upd["updated"] is True
+    assert upd["task"]["status"] == "done"
+
+    # Subscriptions
+    due = (date.today() + timedelta(days=5)).isoformat()
+    sr = client.post(
+        "/v1/subscriptions",
+        headers=API_HDR,
+        json={"name": "Render Pro", "amount": 1600, "cadence": "monthly", "next_due_date": due},
+    )
+    assert sr.status_code == 200
+    sub_id = sr.json()["id"]
+    assert len(client.get("/v1/subscriptions?within_days=7", headers=API_HDR).json()) >= 1
+    cycled = client.post(f"/v1/subscriptions/{sub_id}/cycle", headers=API_HDR).json()
+    assert cycled["updated"] is True
+    assert cycled["transaction_id"] > 0
+
+    # Splits
+    sp1 = client.post(
+        "/v1/splits",
+        headers=API_HDR,
+        json={"person": "Aarav", "amount": 900, "direction": "owed_to_me", "description": "Dinner"},
+    ).json()
+    assert sp1["id"] > 0
+    assert sp1["amount"] == "900" or float(sp1["amount"]) == 900.0
+    bal = client.get("/v1/splits", headers=API_HDR).json()
+    assert float(bal["summary"]["total_owed_to_me"]) == 900.0
+    settled = client.post("/v1/splits/settle", headers=API_HDR, json={"person": "Aarav"}).json()
+    assert settled["settled"] is True
+    assert settled["settled_count"] == 1
+
+
+def test_rest_bookmarks_docs_health_jobs_crm(client):
+    # Bookmarks
+    bm = client.post(
+        "/v1/bookmarks",
+        headers=API_HDR,
+        json={"title": "MCP Spec", "url": "https://modelcontextprotocol.io", "tags": "mcp,ai"},
+    ).json()
+    assert bm["id"] > 0
+    assert bm["read"] is False
+    read_resp = client.patch(f"/v1/bookmarks/{bm['id']}/read", headers=API_HDR).json()
+    assert read_resp["updated"] is True
+    assert read_resp["bookmark"]["read"] is True
+
+    # Document Expiry Vault
+    exp = (date.today() + timedelta(days=20)).isoformat()
+    doc = client.post(
+        "/v1/docs-vault",
+        headers=API_HDR,
+        json={"title": "Passport", "doc_type": "id", "expiry_date": exp, "reminder_days_before": 30},
+    ).json()
+    assert doc["id"] > 0
+    assert doc["expiring_soon"] is True
+    assert len(client.get("/v1/docs-vault?within_days=30", headers=API_HDR).json()) >= 1
+
+    # Health Logs
+    hl = client.post(
+        "/v1/health/logs",
+        headers=API_HDR,
+        json={"metric": "sleep_hrs", "value": 7.5, "notes": "Rested"},
+    ).json()
+    assert hl["id"] > 0
+    hsum = client.get("/v1/health/logs?days=14", headers=API_HDR).json()
+    assert any(x["metric"] == "sleep_hrs" and x["average"] == 7.5 for x in hsum["averages"])
+
+    # Jobs
+    job = client.post(
+        "/v1/jobs",
+        headers=API_HDR,
+        json={"company": "Point72", "role": "Software Engineer - Data & AI", "status": "applied", "fit_score": 92},
+    ).json()
+    assert job["id"] > 0
+    upd = client.patch(f"/v1/jobs/{job['id']}/status", headers=API_HDR, json={"status": "interview"}).json()
+    assert upd["updated"] is True
+    assert upd["job"]["status"] == "interview"
+
+    # Personal CRM
+    old_ping = (date.today() - timedelta(days=60)).isoformat()
+    c = client.post(
+        "/v1/contacts",
+        headers=API_HDR,
+        json={"name": "Meera", "relationship": "mentor", "company": "Stripe", "last_contacted": old_ping, "cadence_days": 30},
+    ).json()
+    assert c["id"] > 0
+    overdue = client.get("/v1/contacts?only_overdue=true", headers=API_HDR).json()
+    assert any(x["name"] == "Meera" and x["overdue"] for x in overdue)
+
+
+def test_rest_search_briefing_and_device_dashboard(client):
+    search = client.get("/v1/search?q=Point72", headers=API_HDR)
+    assert search.status_code == 200
+    assert len(search.json()["results"]["jobs"]) >= 1
+
+    briefing = client.get("/v1/briefing", headers=API_HDR)
+    assert briefing.status_code == 200
+    assert "generated_at" in briefing.json()
+
+    dash = client.get("/v1/device/dashboard?limit=20", headers=DEV_HDR)
+    assert dash.status_code == 200
+    body = dash.json()
+    for key in (
+        "transactions",
+        "budget_status",
+        "reminders",
+        "notes",
+        "habits",
+        "tasks",
+        "subscriptions",
+        "split_summary",
+        "splits",
+        "bookmarks",
+        "health_summary",
+        "health_logs",
+        "jobs",
+        "docs",
+        "contacts",
+        "briefing",
+    ):
+        assert key in body
+
+    dev_search = client.get("/v1/device/search?q=Passport", headers=DEV_HDR)
+    assert dev_search.status_code == 200
+    assert len(dev_search.json()["results"]["docs"]) >= 1
+
+
+def test_mcp_tools_all_36_registered_and_working():
+    if _REGISTERED_TOOLS:
+        assert len(_REGISTERED_TOOLS) == 36
+
+    t = mcp_server.add_task("Prepare system design", project="Interviews", priority="P1")
+    assert t["id"] > 0
+    assert len(mcp_server.list_tasks(status="open", priority="P1")) >= 1
+
+    sp = mcp_server.add_split("Rohan", 450.0, direction="i_owe", description="Cab split")
+    assert sp["id"] > 0
+    assert "balances" in mcp_server.split_balances()
+
+    bm = mcp_server.save_bookmark("FastAPI Docs", "https://fastapi.tiangolo.com", tags="python,api")
+    assert bm["id"] > 0
+    assert len(mcp_server.list_bookmarks(query="FastAPI")) >= 1
+
+    hb = mcp_server.log_habit("Deep Work", count=1, target_per_day=2, unit="blocks")
+    assert hb["habit"] == "Deep Work"
+    assert hb["count"] >= 1
+    assert len(mcp_server.habit_streaks()) >= 1
+
+    hl = mcp_server.log_health("steps", 9200)
+    assert hl["id"] > 0
+    assert any(x["metric"] == "steps" for x in mcp_server.health_summary(days=14)["averages"])
+
+    res = mcp_server.search_everything("FastAPI")
+    assert len(res["results"]["bookmarks"]) >= 1
+    brief = mcp_server.daily_briefing()
+    assert "generated_at" in brief

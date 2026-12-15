@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>PersonalOS — Private MCP Connector</title>
+  <title>PersonalOS — All-in-One Life &amp; Work MCP</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -28,624 +28,199 @@
       --sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --mono: "Fragment Mono", ui-monospace, SFMono-Regular, monospace;
     }
-
     * { box-sizing: border-box; }
-
     body {
-      margin: 0;
-      background: var(--canvas);
-      color: var(--charcoal);
-      font-family: var(--sans);
-      font-size: 16px;
-      line-height: 1.45;
-      letter-spacing: -0.01em;
-      -webkit-font-smoothing: antialiased;
+      margin: 0; background: var(--canvas); color: var(--charcoal);
+      font-family: var(--sans); font-size: 16px; line-height: 1.45;
+      letter-spacing: -0.01em; -webkit-font-smoothing: antialiased;
     }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 
-    .container {
-      max-width: 1080px;
-      margin: 0 auto;
-      padding: 0 24px;
-    }
-
-    /* Editorial Top Nav */
     .topbar {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      align-items: center;
-      min-height: 84px;
-      padding: 16px 0;
-      gap: 16px;
+      display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+      min-height: 84px; padding: 16px 0; gap: 16px;
     }
-
-    .nav-group {
-      display: flex;
-      align-items: center;
-      gap: 20px;
-      flex-wrap: wrap;
-    }
-
-    .nav-group.right {
-      justify-content: flex-end;
-    }
-
+    .nav-group { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .nav-group.right { justify-content: flex-end; }
     .nav-link {
-      background: transparent;
-      border: none;
-      padding: 4px 0;
-      font-family: var(--sans);
-      font-size: 15px;
-      font-weight: 500;
-      color: var(--muted);
-      cursor: pointer;
-      transition: color 0.15s ease;
+      background: transparent; border: none; padding: 4px 0;
+      font-family: var(--sans); font-size: 14.5px; font-weight: 500;
+      color: var(--muted); cursor: pointer; transition: color 0.15s ease;
     }
-
-    .nav-link:hover,
-    .nav-link.active {
-      color: var(--navy);
-    }
-
+    .nav-link:hover, .nav-link.active { color: var(--navy); }
     .wordmark {
-      font-family: var(--serif);
-      font-size: 23px;
-      line-height: 1.05;
-      color: var(--orange);
-      text-align: left;
-      user-select: none;
-      text-decoration: none;
-      display: inline-block;
+      font-family: var(--serif); font-size: 23px; line-height: 1.05;
+      color: var(--orange); text-align: left; user-select: none; text-decoration: none; display: inline-block;
     }
-
-    .wordmark .italic-indent {
-      display: block;
-      font-style: italic;
-      padding-left: 16px;
-    }
-
+    .wordmark .italic-indent { display: block; font-style: italic; padding-left: 16px; }
     .status-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: var(--periwinkle);
-      color: var(--navy);
-      font-size: 12px;
-      font-weight: 500;
-      padding: 5px 12px;
-      border-radius: 99px;
-      font-family: var(--mono);
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--periwinkle); color: var(--navy); font-size: 12px;
+      font-weight: 500; padding: 5px 12px; border-radius: 99px; font-family: var(--mono);
     }
+    .status-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--warn); }
+    .status-dot.online { background: var(--good); }
 
-    .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 99px;
-      background: var(--orange);
-    }
-
-    .status-dot.online {
-      background: var(--good);
-    }
-
-    /* Hero */
-    .hero {
-      text-align: center;
-      padding: 36px 0 28px;
-      position: relative;
-    }
-
-    .arc-wrap {
-      display: flex;
-      justify-content: center;
-      margin-bottom: -6px;
-    }
-
+    .hero { text-align: center; padding: 26px 0 18px; }
+    .arc-wrap { display: flex; justify-content: center; margin-bottom: 8px; }
     .hero h1 {
-      margin: 0 auto 14px;
-      max-width: 760px;
-      font-family: var(--serif);
-      font-style: italic;
-      font-weight: 400;
-      font-size: clamp(38px, 6vw, 68px);
-      line-height: 1.15;
-      letter-spacing: -0.03em;
-      color: var(--navy);
+      margin: 0 auto 10px; max-width: 720px; font-family: var(--serif); font-weight: 400;
+      font-size: clamp(32px, 5vw, 52px); line-height: 1.1; letter-spacing: -0.03em; color: var(--navy);
     }
-
-    .hero-sub {
-      margin: 0 auto 24px;
-      max-width: 560px;
-      font-size: 19px;
-      line-height: 1.35;
-      letter-spacing: -0.01em;
-      color: var(--muted);
-    }
-
-    /* Auth Bar */
+    .hero-sub { margin: 0 auto 22px; max-width: 640px; color: var(--muted); font-size: 16px; }
     .connect-bar {
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      background: var(--stone);
-      padding: 8px 10px;
-      border-radius: 99px;
-      max-width: 100%;
+      display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+      background: var(--stone); padding: 8px; border-radius: 99px; max-width: 100%;
     }
-
     .connect-bar input {
-      background: var(--canvas);
-      border: 1px solid transparent;
-      border-radius: 99px;
-      padding: 10px 16px;
-      font-family: var(--mono);
-      font-size: 13px;
-      color: var(--charcoal);
-      width: 240px;
-      outline: none;
-    }
-
-    .connect-bar input:focus {
-      border-color: var(--navy);
+      border: none; background: var(--canvas); color: var(--charcoal); font-family: var(--mono);
+      font-size: 13px; padding: 10px 16px; border-radius: 99px; width: 240px; outline: none;
     }
 
     .btn-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      height: 44px;
-      padding: 0 22px;
-      border-radius: 99px;
-      border: none;
-      background: var(--orange);
-      color: var(--canvas);
-      font-family: var(--sans);
-      font-size: 15px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background 0.15s ease, transform 0.12s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      height: 40px; padding: 0 20px; border-radius: 99px; border: none;
+      background: var(--orange); color: var(--canvas); font-family: var(--sans);
+      font-size: 14px; font-weight: 500; cursor: pointer; transition: background 0.15s ease;
     }
+    .btn-pill:hover { background: var(--orange-hover); }
+    .btn-pill.dark { background: var(--charcoal); }
+    .btn-pill.dark:hover { background: var(--navy); }
+    .btn-pill.stone { background: var(--stone); color: var(--charcoal); }
+    .btn-pill.stone:hover { background: var(--stone-hover); }
+    .btn-pill.sm { height: 32px; padding: 0 13px; font-size: 12.5px; }
 
-    .btn-pill:hover {
-      background: var(--orange-hover);
-    }
-
-    .btn-pill.dark {
-      background: var(--charcoal);
-      color: var(--canvas);
-    }
-
-    .btn-pill.dark:hover {
-      background: var(--navy);
-    }
-
-    .btn-pill.stone {
-      background: var(--stone);
-      color: var(--charcoal);
-    }
-
-    .btn-pill.stone:hover {
-      background: var(--stone-hover);
-    }
-
-    .btn-pill.sm {
-      height: 34px;
-      padding: 0 14px;
-      font-size: 13px;
-    }
-
-    /* Filter Tabs */
-    .tabs {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 22px 0 18px;
-    }
-
+    .tabs { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 18px 0 14px; }
     .tab-btn {
-      height: 40px;
-      padding: 8px 16px;
-      border-radius: 8px;
-      border: none;
-      background: var(--stone);
-      color: var(--charcoal);
-      font-family: var(--sans);
-      font-size: 15px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease;
+      height: 38px; padding: 8px 15px; border-radius: 8px; border: none;
+      background: var(--stone); color: var(--charcoal); font-family: var(--sans);
+      font-size: 14px; font-weight: 500; cursor: pointer;
+    }
+    .tab-btn:hover { background: var(--stone-hover); }
+    .tab-btn.active { background: var(--charcoal); color: var(--canvas); }
+
+    .search-bar {
+      max-width: 780px; margin: 0 auto 14px; display: flex; gap: 8px;
+      background: var(--stone); padding: 7px; border-radius: 14px;
+    }
+    .search-bar input {
+      flex: 1; border: none; background: var(--canvas); border-radius: 10px;
+      padding: 10px 14px; font-size: 14px; font-family: var(--sans); outline: none; color: var(--charcoal);
     }
 
-    .tab-btn:hover {
-      background: var(--stone-hover);
-    }
-
-    .tab-btn.active {
-      background: var(--charcoal);
-      color: var(--canvas);
-    }
-
-    /* Status Banner */
     .banner {
-      max-width: 780px;
-      margin: 0 auto 28px;
-      padding: 12px 18px;
-      border-radius: 14px;
-      background: var(--stone);
-      color: var(--muted);
-      font-size: 13px;
-      text-align: center;
-      font-family: var(--mono);
+      max-width: 780px; margin: 0 auto 24px; padding: 11px 16px; border-radius: 14px;
+      background: var(--stone); color: var(--muted); font-size: 12.5px; text-align: center; font-family: var(--mono);
     }
+    .banner.ok { background: var(--periwinkle); color: var(--navy); }
+    .banner.err { background: #fee2e2; color: #991b1b; }
 
-    .banner.ok {
-      background: var(--periwinkle);
-      color: var(--navy);
-    }
-
-    .banner.err {
-      background: #fee2e2;
-      color: #991b1b;
-    }
-
-    /* Section Header */
-    .sec-head {
-      text-align: center;
-      margin: 20px 0 24px;
-    }
-
-    .sec-icon {
-      display: inline-flex;
-      margin-bottom: 8px;
-    }
-
+    .sec-head { text-align: center; margin: 18px 0 20px; }
     .micro-label {
-      font-family: var(--sans);
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.21em;
-      color: var(--muted);
-      margin: 0 0 8px;
+      font-size: 11.5px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.21em; color: var(--muted); margin: 0 0 6px;
     }
-
     .sec-head h2 {
-      margin: 0;
-      font-family: var(--serif);
-      font-style: italic;
-      font-weight: 400;
-      font-size: clamp(28px, 4vw, 44px);
-      line-height: 1.2;
-      letter-spacing: -0.03em;
-      color: var(--navy);
+      margin: 0; font-family: var(--serif); font-style: italic; font-weight: 400;
+      font-size: clamp(26px, 4vw, 40px); line-height: 1.2; letter-spacing: -0.03em; color: var(--navy);
     }
 
-    /* Floating Metric Pills */
     .pill-cloud {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 10px;
-      margin: 0 auto 28px;
-      max-width: 780px;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+      margin: 0 auto 24px; max-width: 860px;
     }
-
     .stat-pill {
-      background: var(--periwinkle);
-      color: var(--navy);
-      padding: 8px 16px;
-      border-radius: 99px;
-      font-size: 14px;
-      font-weight: 500;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
+      background: var(--periwinkle); color: var(--navy); padding: 7px 14px;
+      border-radius: 99px; font-size: 13px; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
     }
+    .stat-pill strong { font-family: var(--mono); font-size: 12.5px; }
 
-    .stat-pill strong {
-      font-family: var(--mono);
-      font-size: 13px;
-    }
-
-    /* 2-Column Editorial Bento Cards */
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 20px;
-    }
-
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
     .card {
-      background: var(--stone);
-      border: 1px solid var(--stone);
-      border-radius: 16px;
-      padding: 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
+      background: var(--stone); border: 1px solid var(--stone); border-radius: 16px;
+      padding: 22px; display: flex; flex-direction: column; gap: 14px;
     }
-
-    .card.full {
-      grid-column: 1 / -1;
-    }
-
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
-    }
-
-    .card-title {
-      margin: 0;
-      font-family: var(--sans);
-      font-size: 26px;
-      font-weight: 500;
-      line-height: 1.25;
-      letter-spacing: -0.02em;
-      color: var(--charcoal);
-    }
-
-    .card-desc {
-      margin: 4px 0 0;
-      font-size: 14px;
-      color: var(--muted);
-    }
-
+    .card.full { grid-column: 1 / -1; }
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .card-title { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; color: var(--charcoal); }
+    .card-desc { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); }
     .circle-arrow {
-      width: 34px;
-      height: 34px;
-      border-radius: 99px;
-      background: var(--charcoal);
-      color: var(--canvas);
-      border: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      flex-shrink: 0;
-      font-size: 15px;
-      transition: background 0.15s ease;
+      width: 32px; height: 32px; border-radius: 99px; background: var(--charcoal); color: var(--canvas);
+      border: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
     }
+    .circle-arrow:hover { background: var(--orange); }
 
-    .circle-arrow:hover {
-      background: var(--orange);
-    }
-
-    /* Rows & Lists */
-    .stack {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
+    .stack { display: flex; flex-direction: column; gap: 10px; }
     .item-bar {
-      background: var(--canvas);
-      border-radius: 12px;
-      padding: 14px 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
+      background: var(--canvas); border-radius: 12px; padding: 13px 15px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
     }
-
-    .item-bar.col {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .item-title {
-      font-weight: 500;
-      color: var(--charcoal);
-      font-size: 15px;
-    }
-
-    .item-meta {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-
-    .tag-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 8px;
-    }
-
+    .item-bar.col { flex-direction: column; align-items: stretch; }
+    .item-title { font-weight: 600; color: var(--charcoal); font-size: 14.5px; }
+    .item-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .tag-pill {
-      background: var(--charcoal);
-      color: var(--canvas);
-      border-radius: 20px;
-      padding: 4px 12px 5px;
-      font-size: 12px;
-      font-weight: 500;
+      background: var(--charcoal); color: var(--canvas); border-radius: 20px;
+      padding: 3px 10px 4px; font-size: 11.5px; font-weight: 500;
     }
+    .tag-pill.warn { background: #fef3c7; color: #92400e; }
+    .tag-pill.bad { background: #fee2e2; color: #991b1b; }
+    .tag-pill.good { background: #ccfbf1; color: #115e59; }
 
-    .amt-debit {
-      font-family: var(--mono);
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--orange);
-      white-space: nowrap;
-    }
+    .amt-debit { font-family: var(--mono); font-size: 14px; font-weight: 500; color: var(--orange); white-space: nowrap; }
+    .amt-credit { font-family: var(--mono); font-size: 14px; font-weight: 500; color: var(--good); white-space: nowrap; }
 
-    .amt-credit {
-      font-family: var(--mono);
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--good);
-      white-space: nowrap;
-    }
-
-    .bar-wrap {
-      width: 100%;
-      height: 7px;
-      background: var(--stone);
-      border-radius: 99px;
-      overflow: hidden;
-      margin-top: 8px;
-    }
-
-    .bar-fill {
-      height: 100%;
-      background: var(--navy);
-      border-radius: 99px;
-    }
-
+    .bar-wrap { width: 100%; height: 7px; background: var(--stone); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+    .bar-fill { height: 100%; background: var(--navy); border-radius: 99px; }
     .bar-fill.warn { background: var(--warn); }
     .bar-fill.bad { background: var(--orange); }
 
-    /* Forms */
-    .form-grid {
-      display: grid;
-      gap: 10px;
-    }
-
+    .form-grid { display: grid; gap: 9px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
     .field {
-      width: 100%;
-      background: var(--canvas);
-      color: var(--charcoal);
-      border: 1px solid transparent;
-      border-radius: 10px;
-      padding: 11px 14px;
-      font-family: var(--sans);
-      font-size: 14px;
-      outline: none;
+      width: 100%; background: var(--canvas); color: var(--charcoal); border: 1px solid transparent;
+      border-radius: 10px; padding: 10px 13px; font-family: var(--sans); font-size: 13.5px; outline: none;
     }
+    .field:focus { border-color: var(--navy); }
+    textarea.field { resize: vertical; min-height: 82px; }
 
-    .field:focus {
-      border-color: var(--navy);
-    }
-
-    textarea.field {
-      resize: vertical;
-      min-height: 96px;
-    }
-
-    /* Dark Anchor Feature Card */
     .dark-anchor {
-      margin-top: 28px;
-      background: var(--dark-card);
-      color: var(--stone);
-      border-radius: 24px;
-      padding: 44px 28px;
-      position: relative;
-      overflow: hidden;
-      background-image:
-        linear-gradient(to right, rgba(235, 233, 228, 0.04) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(235, 233, 228, 0.04) 1px, transparent 1px);
+      margin-top: 24px; background: var(--dark-card); color: var(--stone); border-radius: 24px;
+      padding: 38px 26px; position: relative; overflow: hidden;
+      background-image: linear-gradient(to right, rgba(235,233,228,0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(235,233,228,0.04) 1px, transparent 1px);
       background-size: 40px 40px;
     }
-
-    .dark-inner {
-      max-width: 680px;
-      margin: 0 auto;
-      text-align: center;
-      position: relative;
-      z-index: 1;
-    }
-
+    .dark-inner { max-width: 720px; margin: 0 auto; text-align: center; }
     .dark-anchor h2 {
-      margin: 0 0 12px;
-      font-family: var(--serif);
-      font-style: italic;
-      font-weight: 400;
-      font-size: clamp(28px, 4vw, 44px);
-      line-height: 1.2;
-      letter-spacing: -0.03em;
-      color: var(--ice);
+      margin: 0 0 10px; font-family: var(--serif); font-style: italic; font-weight: 400;
+      font-size: clamp(26px, 4vw, 40px); line-height: 1.2; color: var(--ice);
     }
-
-    .dark-anchor p {
-      margin: 0 auto 20px;
-      max-width: 520px;
-      color: var(--stone);
-      opacity: 0.9;
-      font-size: 15px;
-    }
-
+    .dark-anchor p { margin: 0 auto 18px; max-width: 560px; color: var(--stone); opacity: 0.9; font-size: 14.5px; }
     pre.code-block {
-      text-align: left;
-      background: rgba(15, 23, 42, 0.55);
-      border: 1px solid rgba(235, 233, 228, 0.14);
-      color: var(--ice);
-      border-radius: 14px;
-      padding: 14px 16px;
-      font-family: var(--mono);
-      font-size: 12px;
-      line-height: 1.55;
-      overflow-x: auto;
-      margin: 12px 0;
+      text-align: left; background: rgba(15,23,42,0.55); border: 1px solid rgba(235,233,228,0.14);
+      color: var(--ice); border-radius: 14px; padding: 13px 15px; font-family: var(--mono);
+      font-size: 12px; line-height: 1.5; overflow-x: auto; margin: 10px 0;
     }
-
-    /* Accordion / Info Rows */
-    .info-stack {
-      max-width: 640px;
-      margin: 24px auto 0;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
+    .info-stack { max-width: 680px; margin: 22px auto 0; display: flex; flex-direction: column; gap: 10px; }
     .info-row {
-      background: var(--stone);
-      border-radius: 16px;
-      padding: 18px 22px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
+      background: var(--stone); border-radius: 14px; padding: 16px 20px;
+      display: flex; justify-content: space-between; align-items: center; gap: 14px;
     }
+    .info-row code { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 
-    .info-row span:first-child {
-      font-weight: 500;
-      color: var(--charcoal);
-    }
-
-    .info-row code {
-      font-family: var(--mono);
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    /* Footer */
-    footer {
-      text-align: center;
-      padding: 48px 24px 40px;
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    footer .wordmark {
-      font-size: 20px;
-      margin-bottom: 10px;
-    }
-
+    footer { text-align: center; padding: 42px 24px 36px; color: var(--muted); font-size: 13px; }
+    footer .wordmark { font-size: 20px; margin-bottom: 8px; }
     .hidden { display: none !important; }
-    .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
+    .empty { color: var(--muted); font-size: 13.5px; padding: 6px 0; }
 
     @media (max-width: 780px) {
-      .topbar {
-        grid-template-columns: 1fr;
-        justify-items: center;
-        text-align: center;
-      }
-      .nav-group, .nav-group.right {
-        justify-content: center;
-      }
-      .grid-2 {
-        grid-template-columns: 1fr;
-      }
-      .connect-bar {
-        border-radius: 20px;
-        width: 100%;
-      }
-      .connect-bar input {
-        width: 100%;
-      }
+      .topbar { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+      .nav-group, .nav-group.right { justify-content: center; }
+      .grid-2, .form-row { grid-template-columns: 1fr; }
+      .connect-bar { border-radius: 20px; width: 100%; }
+      .connect-bar input { width: 100%; }
     }
   </style>
 </head>
@@ -654,8 +229,9 @@
     <header class="topbar">
       <div class="nav-group">
         <button class="nav-link active" data-tab="overview" onclick="showTab('overview')">Overview</button>
-        <button class="nav-link" data-tab="expenses" onclick="showTab('expenses')">Expenses</button>
-        <button class="nav-link" data-tab="reminders" onclick="showTab('reminders')">Reminders</button>
+        <button class="nav-link" data-tab="money" onclick="showTab('money')">Money</button>
+        <button class="nav-link" data-tab="tasks" onclick="showTab('tasks')">Tasks</button>
+        <button class="nav-link" data-tab="brain" onclick="showTab('brain')">Brain &amp; Vault</button>
       </div>
 
       <a class="wordmark" href="#top" onclick="showTab('overview'); return false;">
@@ -664,8 +240,8 @@
       </a>
 
       <div class="nav-group right">
-        <button class="nav-link" data-tab="notes" onclick="showTab('notes')">Notes</button>
-        <button class="nav-link" data-tab="habits" onclick="showTab('habits')">Habits</button>
+        <button class="nav-link" data-tab="health" onclick="showTab('health')">Health</button>
+        <button class="nav-link" data-tab="career" onclick="showTab('career')">Career &amp; CRM</button>
         <button class="nav-link" data-tab="gemini" onclick="showTab('gemini')">Connect</button>
         <span class="status-chip"><span class="status-dot" id="health-dot"></span><span id="health-pill">Checking</span></span>
       </div>
@@ -673,18 +249,16 @@
 
     <section class="hero" id="top">
       <div class="arc-wrap">
-        <svg width="210" height="44" viewBox="0 0 210 44" aria-hidden="true">
-          <defs>
-            <path id="hero-arc" d="M 15,38 Q 105,4 195,38"/>
-          </defs>
+        <svg width="230" height="44" viewBox="0 0 230 44" aria-hidden="true">
+          <defs><path id="hero-arc" d="M 15,38 Q 115,4 215,38"/></defs>
           <text fill="#5f6566" font-family="DM Sans, sans-serif" font-size="12" font-weight="500" letter-spacing="0.06em">
-            <textPath href="#hero-arc" startOffset="50%" text-anchor="middle">This is PersonalOS</textPath>
+            <textPath href="#hero-arc" startOffset="50%" text-anchor="middle">All Things in One Place</textPath>
           </text>
         </svg>
       </div>
 
-      <h1>Money, memory, and daily momentum.</h1>
-      <p class="hero-sub">A private StreamableHTTP MCP connector for Gemini — tracking expenses, budgets, reminders, notes, and habits.</p>
+      <h1>Your whole life OS, synced with Gemini.</h1>
+      <p class="hero-sub">Money, subscriptions, IOUs, tasks, reminders, notes, bookmarks, doc expiries, jobs, CRM, health, and habits behind one private MCP gateway.</p>
 
       <div class="connect-bar">
         <input id="api-token" type="password" placeholder="Paste API_BEARER_TOKEN"/>
@@ -695,78 +269,85 @@
 
     <div class="tabs">
       <button class="tab-btn active" data-tab="overview" onclick="showTab('overview')">Overview</button>
-      <button class="tab-btn" data-tab="expenses" onclick="showTab('expenses')">Expenses &amp; Budgets</button>
-      <button class="tab-btn" data-tab="reminders" onclick="showTab('reminders')">Reminders</button>
-      <button class="tab-btn" data-tab="notes" onclick="showTab('notes')">Second Brain</button>
-      <button class="tab-btn" data-tab="habits" onclick="showTab('habits')">Habits</button>
-      <button class="tab-btn" data-tab="gemini" onclick="showTab('gemini')">Gemini Setup</button>
+      <button class="tab-btn" data-tab="money" onclick="showTab('money')">Money &amp; Splits</button>
+      <button class="tab-btn" data-tab="tasks" onclick="showTab('tasks')">Tasks &amp; Reminders</button>
+      <button class="tab-btn" data-tab="brain" onclick="showTab('brain')">Brain &amp; Vault</button>
+      <button class="tab-btn" data-tab="health" onclick="showTab('health')">Health &amp; Habits</button>
+      <button class="tab-btn" data-tab="career" onclick="showTab('career')">Career &amp; CRM</button>
+      <button class="tab-btn" data-tab="gemini" onclick="showTab('gemini')">Gemini (36 Tools)</button>
+    </div>
+
+    <div class="search-bar">
+      <input id="global-q" placeholder="Search everything across transactions, tasks, notes, bookmarks, jobs, splits, docs, contacts..." onkeydown="if(event.key==='Enter') runGlobalSearch()"/>
+      <button class="btn-pill dark" onclick="runGlobalSearch()">Search</button>
     </div>
 
     <div id="status-banner" class="banner">Enter your API_BEARER_TOKEN above to sync live records.</div>
 
-    <!-- OVERVIEW TAB -->
+    <div id="search-results-card" class="card full hidden" style="margin-bottom:20px;">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Search Everything</h3>
+          <p class="card-desc" id="search-meta">Cross-OS matches</p>
+        </div>
+        <button class="circle-arrow" onclick="document.getElementById('search-results-card').classList.add('hidden')">✕</button>
+      </div>
+      <div id="search-results-body" class="stack"></div>
+    </div>
+
+    <!-- OVERVIEW -->
     <section id="tab-overview">
       <div class="sec-head">
-        <div class="sec-icon">
-          <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-            <rect x="6" y="8" width="24" height="20" rx="5" stroke="#001666" stroke-width="2"/>
-            <path d="M12 16H24M12 21H19" stroke="#001666" stroke-width="2" stroke-linecap="round"/>
-            <circle cx="26" cy="11" r="4" fill="#ff5900"/>
-          </svg>
-        </div>
-        <p class="micro-label">Live Snapshot</p>
-        <h2>Everything in motion</h2>
+        <p class="micro-label">Command Center</p>
+        <h2>Everything at a glance</h2>
       </div>
 
       <div class="pill-cloud">
-        <span class="stat-pill">Budgets <strong id="count-budgets">0</strong></span>
-        <span class="stat-pill">Transactions <strong id="count-tx">0</strong></span>
-        <span class="stat-pill">Reminders <strong id="count-rem">0</strong></span>
-        <span class="stat-pill">Notes <strong id="count-notes">0</strong></span>
-        <span class="stat-pill">Habits <strong id="count-hab">0</strong></span>
+        <span class="stat-pill" onclick="showTab('money')">Tx <strong id="count-tx">0</strong></span>
+        <span class="stat-pill" onclick="showTab('money')">Subs <strong id="count-subs">0</strong></span>
+        <span class="stat-pill" onclick="showTab('money')">Splits Net <strong id="count-splits">0</strong></span>
+        <span class="stat-pill" onclick="showTab('tasks')">Tasks <strong id="count-tasks">0</strong></span>
+        <span class="stat-pill" onclick="showTab('tasks')">Reminders <strong id="count-rem">0</strong></span>
+        <span class="stat-pill" onclick="showTab('brain')">Notes <strong id="count-notes">0</strong></span>
+        <span class="stat-pill" onclick="showTab('brain')">Bookmarks <strong id="count-bm">0</strong></span>
+        <span class="stat-pill" onclick="showTab('brain')">Docs <strong id="count-docs">0</strong></span>
+        <span class="stat-pill" onclick="showTab('career')">Jobs <strong id="count-jobs">0</strong></span>
+        <span class="stat-pill" onclick="showTab('career')">CRM Overdue <strong id="count-crm">0</strong></span>
+        <span class="stat-pill" onclick="showTab('health')">Habits <strong id="count-hab">0</strong></span>
       </div>
 
       <div class="grid-2">
         <div class="card">
           <div class="card-header">
-            <div>
-              <h3 class="card-title">Budgets</h3>
-              <p class="card-desc">Monthly limits synced from Gemini &amp; dashboard</p>
-            </div>
-            <button class="circle-arrow" title="Open Expenses & Budgets" onclick="showTab('expenses')">→</button>
+            <div><h3 class="card-title">Budgets &amp; Upcoming Bills</h3><p class="card-desc">Monthly caps and next renewals</p></div>
+            <button class="circle-arrow" onclick="showTab('money')">→</button>
           </div>
           <div id="overview-budgets" class="stack"><div class="empty">Waiting for connection...</div></div>
+          <div id="overview-subs" class="stack"></div>
         </div>
 
         <div class="card">
           <div class="card-header">
-            <div>
-              <h3 class="card-title">Transactions</h3>
-              <p class="card-desc">Recent UPI, bank &amp; manual entries</p>
-            </div>
-            <button class="circle-arrow" title="Open Expenses & Budgets" onclick="showTab('expenses')">→</button>
+            <div><h3 class="card-title">Tasks &amp; Active Reminders</h3><p class="card-desc">Prioritized actions and alarms</p></div>
+            <button class="circle-arrow" onclick="showTab('tasks')">→</button>
           </div>
-          <div id="overview-tx" class="stack"><div class="empty">Waiting for connection...</div></div>
+          <div id="overview-tasks" class="stack"><div class="empty">Waiting for connection...</div></div>
+          <div id="overview-rem" class="stack"></div>
         </div>
 
         <div class="card">
           <div class="card-header">
-            <div>
-              <h3 class="card-title">Reminders</h3>
-              <p class="card-desc">Upcoming tasks &amp; recurring due dates</p>
-            </div>
-            <button class="circle-arrow" title="Open Reminders" onclick="showTab('reminders')">→</button>
+            <div><h3 class="card-title">Career &amp; Contacts</h3><p class="card-desc">Active interviews, follow-ups &amp; CRM pings</p></div>
+            <button class="circle-arrow" onclick="showTab('career')">→</button>
           </div>
-          <div id="overview-rem" class="stack"><div class="empty">Waiting for connection...</div></div>
+          <div id="overview-jobs" class="stack"><div class="empty">Waiting for connection...</div></div>
+          <div id="overview-crm" class="stack"></div>
         </div>
 
         <div class="card">
           <div class="card-header">
-            <div>
-              <h3 class="card-title">Notes &amp; Habits</h3>
-              <p class="card-desc">Pinned thoughts and daily consistency</p>
-            </div>
-            <button class="circle-arrow" title="Open Notes" onclick="showTab('notes')">→</button>
+            <div><h3 class="card-title">Brain, Vault &amp; Wellness</h3><p class="card-desc">Notes, reading list, expiries, health &amp; habits</p></div>
+            <button class="circle-arrow" onclick="showTab('brain')">→</button>
           </div>
           <div id="overview-notes" class="stack"><div class="empty">Waiting for connection...</div></div>
           <div id="overview-hab" class="stack"></div>
@@ -775,214 +356,264 @@
 
       <div class="dark-anchor">
         <div class="dark-inner">
-          <div class="sec-icon">
-            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <path d="M16 4L19.5 12.5L28 16L19.5 19.5L16 28L12.5 19.5L4 16L12.5 12.5L16 4Z" stroke="#cadcfc" stroke-width="1.8"/>
-              <circle cx="16" cy="16" r="3" fill="#ff5900"/>
-            </svg>
-          </div>
-          <h2>Connected to Gemini</h2>
-          <p>Your PersonalOS server exposes 15 MCP tools over StreamableHTTP with OAuth 2.1 for gemini.google.com and Bearer auth for Gemini CLI.</p>
-          <button class="btn-pill" onclick="showTab('gemini')">View Connection Endpoints ↗</button>
+          <h2>Connected to Gemini · 36 MCP Tools</h2>
+          <p>Ask Gemini naturally across finance, splits, recurring bills, tasks, reminders, bookmarks, job applications, document expiries, contacts, health, and habits.</p>
+          <button class="btn-pill" onclick="showTab('gemini')">View Connection &amp; Tool Map ↗</button>
         </div>
       </div>
     </section>
 
-    <!-- EXPENSES & BUDGETS TAB -->
-    <section id="tab-expenses" class="hidden">
-      <div class="sec-head">
-        <p class="micro-label">Finance Engine</p>
-        <h2>Expenses &amp; Budgets</h2>
-      </div>
+    <!-- MONEY & SPLITS -->
+    <section id="tab-money" class="hidden">
+      <div class="sec-head"><p class="micro-label">Finance Engine</p><h2>Money, Bills &amp; Splits</h2></div>
       <div class="grid-2">
         <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">Set Budget</h3>
-              <p class="card-desc">Define monthly spending limits by category</p>
-            </div>
-          </div>
+          <div class="card-header"><div><h3 class="card-title">Budgets</h3><p class="card-desc">Monthly spending limits</p></div></div>
           <div class="form-grid">
-            <input id="bud-category" class="field" placeholder="Category (e.g. Food & Dining)"/>
-            <input id="bud-limit" class="field" type="number" step="0.01" placeholder="Monthly limit"/>
+            <div class="form-row">
+              <input id="bud-category" class="field" placeholder="Category (e.g. Food & Dining)"/>
+              <input id="bud-limit" class="field" type="number" step="0.01" placeholder="Monthly limit"/>
+            </div>
             <button class="btn-pill" onclick="saveBudget()">Save Budget ↗</button>
           </div>
           <div id="budget-list" class="stack"><div class="empty">No budgets loaded.</div></div>
         </div>
 
         <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">Add Transaction</h3>
-              <p class="card-desc">Blank category auto-detects from merchant</p>
-            </div>
-          </div>
+          <div class="card-header"><div><h3 class="card-title">Add Transaction</h3><p class="card-desc">Auto-categorizes from merchant</p></div></div>
           <div class="form-grid">
-            <input id="tx-amount" class="field" type="number" step="0.01" placeholder="Amount"/>
-            <input id="tx-merchant" class="field" placeholder="Merchant (e.g. Swiggy, Uber)"/>
-            <input id="tx-category" class="field" placeholder="Category (optional)"/>
-            <select id="tx-direction" class="field">
-              <option value="debit">Debit (Expense)</option>
-              <option value="credit">Credit (Income / Refund)</option>
-            </select>
+            <div class="form-row">
+              <input id="tx-amount" class="field" type="number" step="0.01" placeholder="Amount"/>
+              <select id="tx-direction" class="field"><option value="debit">Debit (Expense)</option><option value="credit">Credit (Income)</option></select>
+            </div>
+            <div class="form-row">
+              <input id="tx-merchant" class="field" placeholder="Merchant (e.g. Swiggy)"/>
+              <input id="tx-category" class="field" placeholder="Category (optional)"/>
+            </div>
             <button class="btn-pill dark" onclick="addTx()">Save Transaction ↗</button>
           </div>
         </div>
 
-        <div class="card full">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">All Transactions</h3>
-              <p class="card-desc">Sorted newest first</p>
+        <div class="card">
+          <div class="card-header"><div><h3 class="card-title">Subscriptions &amp; Bills</h3><p class="card-desc">SIPs, rent, Netflix, utilities</p></div></div>
+          <div class="form-grid">
+            <div class="form-row">
+              <input id="sub-name" class="field" placeholder="Name (e.g. Rent, Spotify)"/>
+              <input id="sub-amount" class="field" type="number" step="0.01" placeholder="Amount"/>
             </div>
+            <div class="form-row">
+              <select id="sub-cadence" class="field"><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select>
+              <input id="sub-due" class="field" type="date"/>
+            </div>
+            <button class="btn-pill" onclick="addSub()">Save Subscription ↗</button>
           </div>
+          <div id="sub-list" class="stack"><div class="empty">No subscriptions yet.</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div><h3 class="card-title">Who Owes Whom (Splits)</h3><p class="card-desc" id="split-net-desc">Net unsettled balances</p></div></div>
+          <div class="form-grid">
+            <div class="form-row">
+              <input id="sp-person" class="field" placeholder="Person (e.g. Rohan)"/>
+              <input id="sp-amount" class="field" type="number" step="0.01" placeholder="Amount"/>
+            </div>
+            <div class="form-row">
+              <select id="sp-dir" class="field"><option value="owed_to_me">They owe me</option><option value="i_owe">I owe them</option></select>
+              <input id="sp-desc" class="field" placeholder="For (e.g. Dinner, Cab)"/>
+            </div>
+            <button class="btn-pill dark" onclick="addSplit()">Record Split ↗</button>
+          </div>
+          <div id="split-list" class="stack"><div class="empty">No unsettled splits.</div></div>
+        </div>
+
+        <div class="card full">
+          <div class="card-header"><div><h3 class="card-title">Recent Transactions</h3><p class="card-desc">SMS auto-ingested &amp; manual entries</p></div></div>
           <div id="tx-list" class="stack"><div class="empty">No transactions loaded.</div></div>
         </div>
       </div>
     </section>
 
-    <!-- REMINDERS TAB -->
-    <section id="tab-reminders" class="hidden">
-      <div class="sec-head">
-        <p class="micro-label">Schedule &amp; Recurrence</p>
-        <h2>Active Reminders</h2>
-      </div>
+    <!-- TASKS & REMINDERS -->
+    <section id="tab-tasks" class="hidden">
+      <div class="sec-head"><p class="micro-label">Execution &amp; Alarms</p><h2>Tasks &amp; Reminders</h2></div>
       <div class="grid-2">
         <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">New Reminder</h3>
-              <p class="card-desc">Supports daily, weekly, and monthly repeats</p>
-            </div>
-          </div>
+          <div class="card-header"><div><h3 class="card-title">Tasks</h3><p class="card-desc">Track P0–P3 work by project</p></div></div>
           <div class="form-grid">
-            <input id="rem-title" class="field" placeholder="Reminder title"/>
-            <input id="rem-due" class="field" type="datetime-local"/>
-            <select id="rem-rec" class="field">
-              <option value="">One-time</option>
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-            </select>
-            <input id="rem-notes" class="field" placeholder="Notes (optional)"/>
-            <button class="btn-pill" onclick="addRem()">Create Reminder ↗</button>
+            <input id="task-title" class="field" placeholder="Task title"/>
+            <div class="form-row">
+              <input id="task-project" class="field" placeholder="Project (Work, CFA, Personal)" value="Inbox"/>
+              <select id="task-prio" class="field"><option value="P0">P0 (Urgent)</option><option value="P1">P1 (High)</option><option value="P2" selected>P2 (Normal)</option><option value="P3">P3 (Low)</option></select>
+            </div>
+            <button class="btn-pill" onclick="addTask()">Add Task ↗</button>
           </div>
+          <div id="task-list" class="stack"><div class="empty">No open tasks.</div></div>
         </div>
 
         <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">Queue</h3>
-              <p class="card-desc">Tap Done to complete or advance recurring items</p>
+          <div class="card-header"><div><h3 class="card-title">Reminders</h3><p class="card-desc">Syncs directly with Android alarms + FCM</p></div></div>
+          <div class="form-grid">
+            <input id="rem-title" class="field" placeholder="Reminder title"/>
+            <div class="form-row">
+              <input id="rem-due" class="field" type="datetime-local"/>
+              <select id="rem-rec" class="field"><option value="">One-time</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
             </div>
+            <input id="rem-notes" class="field" placeholder="Notes (optional)"/>
+            <button class="btn-pill dark" onclick="addRem()">Create Reminder ↗</button>
           </div>
-          <div id="rem-list" class="stack"><div class="empty">No reminders loaded.</div></div>
+          <div id="rem-list" class="stack"><div class="empty">No active reminders.</div></div>
         </div>
       </div>
     </section>
 
-    <!-- NOTES TAB -->
-    <section id="tab-notes" class="hidden">
-      <div class="sec-head">
-        <p class="micro-label">Second Brain</p>
-        <h2>Personal Notes</h2>
-      </div>
+    <!-- BRAIN & VAULT -->
+    <section id="tab-brain" class="hidden">
+      <div class="sec-head"><p class="micro-label">Knowledge &amp; Docs</p><h2>Second Brain &amp; Expiry Vault</h2></div>
       <div class="grid-2">
         <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">Save Note</h3>
-              <p class="card-desc">Searchable from Gemini via search_notes</p>
-            </div>
-          </div>
+          <div class="card-header"><div><h3 class="card-title">Personal Notes</h3><p class="card-desc">Quick notes, snippets &amp; ideas</p></div></div>
           <div class="form-grid">
             <input id="note-title" class="field" placeholder="Title"/>
             <textarea id="note-content" class="field" placeholder="Write a note, snippet, or reference..."></textarea>
             <input id="note-tags" class="field" placeholder="Tags (comma-separated)"/>
             <button class="btn-pill" onclick="addNote()">Save Note ↗</button>
           </div>
+          <div id="note-list" class="stack"><div class="empty">No notes loaded.</div></div>
         </div>
 
         <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">Saved Vault</h3>
-              <p class="card-desc">Pinned and recent entries</p>
-            </div>
+          <div class="card-header"><div><h3 class="card-title">Bookmarks &amp; Reading List</h3><p class="card-desc">Saved URLs from web &amp; Android Share Sheet</p></div></div>
+          <div class="form-grid">
+            <input id="bm-title" class="field" placeholder="Title"/>
+            <input id="bm-url" class="field" placeholder="https://..."/>
+            <input id="bm-tags" class="field" placeholder="Tags (e.g. ai, finance, read)"/>
+            <button class="btn-pill dark" onclick="addBookmark()">Save Bookmark ↗</button>
           </div>
-          <div id="note-list" class="stack"><div class="empty">No notes loaded.</div></div>
+          <div id="bm-list" class="stack"><div class="empty">No bookmarks saved.</div></div>
+        </div>
+
+        <div class="card full">
+          <div class="card-header"><div><h3 class="card-title">Document Expiry Vault</h3><p class="card-desc">Renewal dates &amp; 30-day expiry alerts (Passport, Insurance, License, Tax)</p></div></div>
+          <div class="form-grid">
+            <div class="form-row">
+              <input id="doc-title" class="field" placeholder="Document (e.g. Passport, Term Insurance)"/>
+              <select id="doc-type" class="field"><option value="passport">Passport</option><option value="insurance">Insurance</option><option value="license">License</option><option value="tax">Tax / Filing</option><option value="warranty">Warranty</option><option value="other">Other</option></select>
+            </div>
+            <div class="form-row">
+              <input id="doc-exp" class="field" type="date"/>
+              <input id="doc-notes" class="field" placeholder="Notes (e.g. Renewal portal)"/>
+            </div>
+            <button class="btn-pill" onclick="addDoc()">Save Expiry Item ↗</button>
+          </div>
+          <div id="doc-list" class="stack"><div class="empty">No document expiries tracked.</div></div>
         </div>
       </div>
     </section>
 
-    <!-- HABITS TAB -->
-    <section id="tab-habits" class="hidden">
-      <div class="sec-head">
-        <p class="micro-label">Consistency</p>
-        <h2>Daily Habits</h2>
-      </div>
+    <!-- HEALTH & HABITS -->
+    <section id="tab-health" class="hidden">
+      <div class="sec-head"><p class="micro-label">Wellness &amp; Consistency</p><h2>Health &amp; Daily Habits</h2></div>
       <div class="grid-2">
         <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">Log Progress</h3>
-              <p class="card-desc">Creates new habits automatically on first log</p>
-            </div>
-          </div>
+          <div class="card-header"><div><h3 class="card-title">Daily Habits</h3><p class="card-desc">Targets &amp; consecutive streaks</p></div></div>
           <div class="form-grid">
-            <input id="hab-name" class="field" placeholder="Habit name (e.g. Water, Reading)"/>
-            <input id="hab-count" class="field" type="number" value="1" placeholder="Count"/>
-            <input id="hab-target" class="field" type="number" value="1" placeholder="Daily target"/>
-            <input id="hab-unit" class="field" value="times" placeholder="Unit"/>
-            <button class="btn-pill" onclick="logHab()">Log Today ↗</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">Today's Progress</h3>
-              <p class="card-desc">Tracked targets</p>
+            <div class="form-row">
+              <input id="hab-name" class="field" placeholder="Habit (e.g. Reading, Water)"/>
+              <input id="hab-count" class="field" type="number" value="1" placeholder="Count"/>
             </div>
+            <div class="form-row">
+              <input id="hab-target" class="field" type="number" value="1" placeholder="Daily target"/>
+              <input id="hab-unit" class="field" value="times" placeholder="Unit"/>
+            </div>
+            <button class="btn-pill" onclick="logHab()">Log Habit ↗</button>
           </div>
           <div id="hab-list" class="stack"><div class="empty">No habits loaded.</div></div>
         </div>
+
+        <div class="card">
+          <div class="card-header"><div><h3 class="card-title">Health &amp; Fitness Logs</h3><p class="card-desc">14-day rolling averages</p></div></div>
+          <div class="form-grid">
+            <div class="form-row">
+              <select id="hl-metric" class="field">
+                <option value="sleep_hrs">Sleep (hrs)</option>
+                <option value="workout">Workout (mins)</option>
+                <option value="steps">Steps</option>
+                <option value="weight_kg">Weight (kg)</option>
+                <option value="mood">Mood (1-5)</option>
+              </select>
+              <input id="hl-val" class="field" type="number" step="0.1" placeholder="Value"/>
+            </div>
+            <input id="hl-notes" class="field" placeholder="Notes (e.g. Upper body + 5km run)"/>
+            <button class="btn-pill dark" onclick="logHealth()">Log Health Metric ↗</button>
+          </div>
+          <div id="health-list" class="stack"><div class="empty">No health metrics logged.</div></div>
+        </div>
       </div>
     </section>
 
-    <!-- GEMINI SETUP TAB -->
+    <!-- CAREER & CRM -->
+    <section id="tab-career" class="hidden">
+      <div class="sec-head"><p class="micro-label">Growth &amp; Network</p><h2>Career Pipeline &amp; Personal CRM</h2></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><div><h3 class="card-title">Job Applications</h3><p class="card-desc">Track applications, interviews &amp; follow-ups</p></div></div>
+          <div class="form-grid">
+            <div class="form-row">
+              <input id="job-company" class="field" placeholder="Company (e.g. Point72)"/>
+              <input id="job-role" class="field" placeholder="Role (e.g. Software Engineer)"/>
+            </div>
+            <div class="form-row">
+              <select id="job-status" class="field"><option value="applied">Applied</option><option value="saved">Saved</option><option value="oa">OA</option><option value="interview">Interview</option><option value="offer">Offer</option><option value="rejected">Rejected</option></select>
+              <input id="job-url" class="field" placeholder="Posting / Tracker URL"/>
+            </div>
+            <button class="btn-pill" onclick="addJob()">Save Application ↗</button>
+          </div>
+          <div id="job-list" class="stack"><div class="empty">No applications tracked.</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div><h3 class="card-title">Personal CRM</h3><p class="card-desc">Mentors, recruiters &amp; peers — overdue catch-up alerts</p></div></div>
+          <div class="form-grid">
+            <div class="form-row">
+              <input id="crm-name" class="field" placeholder="Name"/>
+              <input id="crm-company" class="field" placeholder="Company / Context"/>
+            </div>
+            <div class="form-row">
+              <select id="crm-rel" class="field"><option value="mentor">Mentor</option><option value="recruiter">Recruiter</option><option value="colleague">Colleague</option><option value="friend">Friend</option><option value="family">Family</option></select>
+              <input id="crm-cadence" class="field" type="number" value="45" placeholder="Ping cadence (days)"/>
+            </div>
+            <input id="crm-notes" class="field" placeholder="Last discussion / follow-up note"/>
+            <button class="btn-pill dark" onclick="addContact()">Save Contact ↗</button>
+          </div>
+          <div id="crm-list" class="stack"><div class="empty">No contacts saved.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GEMINI SETUP -->
     <section id="tab-gemini" class="hidden">
       <div class="dark-anchor" style="margin-top: 8px;">
         <div class="dark-inner">
           <h2>Connect to Gemini</h2>
-          <p>Use the StreamableHTTP MCP endpoint below in Gemini Web/Mobile Custom Apps (OAuth 2.1) or Gemini CLI (Bearer token).</p>
+          <p>StreamableHTTP MCP endpoint exposing 36 unified tools across Money, Tasks, Brain, Career, Health, CRM &amp; Search.</p>
           <pre id="gemini-web-info" class="code-block"></pre>
           <pre id="gemini-cli-info" class="code-block"></pre>
         </div>
       </div>
 
       <div class="info-stack">
-        <div class="info-row">
-          <span>Gemini Web &amp; Mobile</span>
-          <code>Settings → Connected Apps → Custom Apps</code>
-        </div>
-        <div class="info-row">
-          <span>OAuth Consent Passcode</span>
-          <code>OAUTH_ADMIN_PASSCODE (Render Env)</code>
-        </div>
-        <div class="info-row">
-          <span>Android Companion Ingest</span>
-          <code id="android-ingest-url">/v1/ingest/notification</code>
-        </div>
+        <div class="info-row"><span>Money &amp; Splits (11)</span><code>get_transactions, add_expense, recategorize_transaction, monthly_spending, set_budget, budget_status, add_subscription, list_subscriptions, add_split, split_balances, settle_split</code></div>
+        <div class="info-row"><span>Tasks &amp; Reminders (6)</span><code>create_reminder, list_reminders, complete_reminder, add_task, list_tasks, update_task_status</code></div>
+        <div class="info-row"><span>Brain &amp; Vault (8)</span><code>save_note, search_notes, list_notes, save_bookmark, list_bookmarks, mark_bookmark_read, add_doc_expiry, list_doc_expiries</code></div>
+        <div class="info-row"><span>Health, Career &amp; CRM (9)</span><code>log_habit, habit_streaks, log_health, health_summary, log_job_application, list_job_applications, update_job_status, upsert_contact, contacts_to_ping</code></div>
+        <div class="info-row"><span>Cross-OS Intelligence (2)</span><code>search_everything, daily_briefing</code></div>
+        <div class="info-row"><span>Android Ingest</span><code id="android-ingest-url">/v1/ingest/notification</code></div>
       </div>
     </section>
 
     <footer>
-      <div class="wordmark">
-        Personal
-        <span class="italic-indent">OS</span>
-      </div>
-      <div>Private MCP Connector · FastAPI + PostgreSQL + StreamableHTTP</div>
+      <div class="wordmark">Personal<span class="italic-indent">OS</span></div>
+      <div>All-in-One Life &amp; Work OS · FastAPI + PostgreSQL + StreamableHTTP MCP</div>
     </footer>
   </div>
 
@@ -998,258 +629,157 @@
     tokenInput.value = localStorage.getItem("personalos_api_token") || "";
 
     function esc(s) {
-      return String(s ?? "").replace(/[&<>"']/g, c => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
-      }[c]));
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
     }
-
     function setBanner(msg, type = "") {
       const b = document.getElementById("status-banner");
       b.className = "banner" + (type ? " " + type : "");
       b.textContent = msg;
     }
-
-    function saveToken() {
-      localStorage.setItem("personalos_api_token", tokenInput.value.trim());
-      loadAll();
-    }
-
+    function saveToken() { localStorage.setItem("personalos_api_token", tokenInput.value.trim()); loadAll(); }
     function showTab(name) {
-      ["overview", "expenses", "reminders", "notes", "habits", "gemini"].forEach(id => {
+      ["overview", "money", "tasks", "brain", "health", "career", "gemini"].forEach(id => {
         const el = document.getElementById("tab-" + id);
         if (el) el.classList.toggle("hidden", id !== name);
       });
-      document.querySelectorAll("[data-tab]").forEach(btn => {
-        btn.classList.toggle("active", btn.getAttribute("data-tab") === name);
-      });
-      if (localStorage.getItem("personalos_api_token")) {
-        loadAll();
-      }
+      document.querySelectorAll("[data-tab]").forEach(btn => btn.classList.toggle("active", btn.getAttribute("data-tab") === name));
+      if (localStorage.getItem("personalos_api_token")) loadAll();
     }
-
     async function api(path, opts = {}) {
       const token = localStorage.getItem("personalos_api_token") || "";
       const res = await fetch(path, {
         ...opts,
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { "Authorization": "Bearer " + token } : {}),
-          ...(opts.headers || {})
-        }
+        headers: { "Content-Type": "application/json", ...(token ? { "Authorization": "Bearer " + token } : {}), ...(opts.headers || {}) }
       });
-      if (!res.ok) {
-        const txt = await res.text();
-        throw new Error(`HTTP ${res.status}: ${txt}`);
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
       return res.json();
     }
-
     async function checkHealth() {
-      const pill = document.getElementById("health-pill");
-      const dot = document.getElementById("health-dot");
-      try {
-        const res = await fetch("/health");
-        if (!res.ok) throw new Error();
-        pill.textContent = "Online";
-        dot.classList.add("online");
-      } catch {
-        pill.textContent = "Offline";
-        dot.classList.remove("online");
-      }
+      const pill = document.getElementById("health-pill"), dot = document.getElementById("health-dot");
+      try { const r = await fetch("/health"); if (!r.ok) throw 0; pill.textContent = "Online"; dot.classList.add("online"); }
+      catch { pill.textContent = "Offline"; dot.classList.remove("online"); }
     }
-
     function renderBudgetHtml(budgetData) {
       const list = (budgetData && budgetData.budgets) || [];
       if (!list.length) return "<div class='empty'>No budgets configured yet.</div>";
       return list.map(b => {
         const pct = Math.min(Number(b.percent_used || 0), 100);
         const cls = b.over_budget ? "bad" : pct >= 80 ? "warn" : "";
-        return `
-          <div class="item-bar col">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
-              <span class="item-title">${esc(b.category)}</span>
-              <span class="amt-credit" style="color:var(--navy)">${esc(b.currency)} ${esc(b.spent)} / ${esc(b.limit)}</span>
-            </div>
-            <div class="bar-wrap"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div>
-            <div class="item-meta">${esc(b.percent_used)}% used · Remaining: ${esc(b.currency)} ${esc(b.remaining)}</div>
-          </div>
-        `;
+        return `<div class="item-bar col"><div style="display:flex;justify-content:space-between;gap:12px"><span class="item-title">${esc(b.category)}</span><span class="amt-credit" style="color:var(--navy)">${esc(b.currency)} ${esc(b.spent)} / ${esc(b.limit)}</span></div><div class="bar-wrap"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div><div class="item-meta">${esc(b.percent_used)}% used · Remaining: ${esc(b.currency)} ${esc(b.remaining)}</div></div>`;
       }).join("");
     }
-
     async function loadAll() {
       if (!localStorage.getItem("personalos_api_token")) return;
       try {
-        const [txs, budStatus, rems, notes, habs] = await Promise.all([
-          api("/v1/transactions?limit=25"),
-          api("/v1/budgets/status"),
-          api("/v1/reminders"),
-          api("/v1/notes"),
-          api("/v1/habits")
+        const [txs, budStatus, rems, notes, habs, tasks, subs, splitData, bms, health, jobs, docs, crm] = await Promise.all([
+          api("/v1/transactions?limit=25"), api("/v1/budgets/status"), api("/v1/reminders"), api("/v1/notes"),
+          api("/v1/habits"), api("/v1/tasks"), api("/v1/subscriptions"), api("/v1/splits"),
+          api("/v1/bookmarks"), api("/v1/health/logs"), api("/v1/jobs"), api("/v1/docs-vault"), api("/v1/contacts")
         ]);
 
-        document.getElementById("count-budgets").textContent = budStatus.budgets.length;
+        const splitBal = splitData.summary || { net_balance: "0", total_owed_to_me: "0", total_i_owe: "0", balances: [] };
+        const overdueCrm = crm.filter(c => c.overdue);
         document.getElementById("count-tx").textContent = txs.length;
+        document.getElementById("count-subs").textContent = subs.length;
+        document.getElementById("count-splits").textContent = `${splitBal.currency || "INR"} ${splitBal.net_balance}`;
+        document.getElementById("count-tasks").textContent = tasks.length;
         document.getElementById("count-rem").textContent = rems.length;
         document.getElementById("count-notes").textContent = notes.length;
+        document.getElementById("count-bm").textContent = bms.filter(b => !b.read).length;
+        document.getElementById("count-docs").textContent = docs.length;
+        document.getElementById("count-jobs").textContent = jobs.length;
+        document.getElementById("count-crm").textContent = overdueCrm.length;
         document.getElementById("count-hab").textContent = habs.length;
 
         const budHtml = renderBudgetHtml(budStatus);
         document.getElementById("overview-budgets").innerHTML = budHtml;
         document.getElementById("budget-list").innerHTML = budHtml;
 
-        const txHtml = txs.length ? txs.map(t => `
-          <div class="item-bar">
-            <div>
-              <div class="item-title">${esc(t.merchant)}</div>
-              <div class="item-meta">${new Date(t.occurred_at).toLocaleString()}</div>
-              <div class="tag-row"><span class="tag-pill">${esc(t.category)}</span></div>
-            </div>
-            <div class="amt-${esc(t.direction)}">${t.direction === 'credit' ? '+' : '-'}${esc(t.currency)} ${esc(t.amount)}</div>
-          </div>
-        `).join("") : "<div class='empty'>No transactions yet.</div>";
-        document.getElementById("overview-tx").innerHTML = txs.length ? txs.slice(0, 4).map(t => `
-          <div class="item-bar">
-            <div>
-              <div class="item-title">${esc(t.merchant)}</div>
-              <div class="item-meta">${esc(t.category)}</div>
-            </div>
-            <div class="amt-${esc(t.direction)}">${t.direction === 'credit' ? '+' : '-'}${esc(t.currency)} ${esc(t.amount)}</div>
-          </div>
-        `).join("") : "<div class='empty'>No transactions yet.</div>";
-        document.getElementById("tx-list").innerHTML = txHtml;
+        const subHtml = subs.length ? subs.map(s => `<div class="item-bar"><div><div class="item-title">${esc(s.name)}</div><div class="item-meta">Due ${esc(s.next_due_date)} (${s.days_until_due}d) · ${esc(s.cadence)}</div></div><div style="display:flex;gap:8px;align-items:center"><span class="amt-debit">${esc(s.currency)} ${esc(s.amount)}</span><button class="btn-pill dark sm" onclick="cycleSub(${Number(s.id)})">Paid</button></div></div>`).join("") : "<div class='empty'>No active subscriptions.</div>";
+        document.getElementById("sub-list").innerHTML = subHtml;
+        document.getElementById("overview-subs").innerHTML = subs.slice(0, 3).map(s => `<div class="item-bar"><div><div class="item-title">${esc(s.name)}</div><div class="item-meta">Due ${esc(s.next_due_date)} (${s.days_until_due}d)</div></div><span class="amt-debit">${esc(s.currency)} ${esc(s.amount)}</span></div>`).join("");
 
-        const remHtml = rems.length ? rems.map(r => `
-          <div class="item-bar">
-            <div>
-              <div class="item-title">${esc(r.title)}</div>
-              <div class="item-meta">${new Date(r.due_at).toLocaleString()}${r.recurrence ? ' · ' + esc(r.recurrence) : ''}</div>
-            </div>
-            <button class="btn-pill dark sm" onclick="doneRem(${Number(r.id)})">Done</button>
-          </div>
-        `).join("") : "<div class='empty'>No active reminders.</div>";
-        document.getElementById("overview-rem").innerHTML = remHtml;
+        document.getElementById("split-net-desc").textContent = `Owed to you: ${splitBal.total_owed_to_me} · You owe: ${splitBal.total_i_owe} · Net: ${splitBal.net_balance}`;
+        document.getElementById("split-list").innerHTML = (splitData.entries || []).length ? splitData.entries.map(e => `<div class="item-bar"><div><div class="item-title">${esc(e.person)} (${e.direction === 'owed_to_me' ? 'owes you' : 'you owe'})</div><div class="item-meta">${esc(e.description || 'Split')}</div></div><div style="display:flex;gap:8px;align-items:center"><span class="${e.direction==='owed_to_me'?'amt-credit':'amt-debit'}">${esc(e.currency)} ${esc(e.amount)}</span><button class="btn-pill dark sm" onclick="settleSplit(${Number(e.id)})">Settle</button></div></div>`).join("") : "<div class='empty'>All settled!</div>";
+
+        document.getElementById("tx-list").innerHTML = txs.length ? txs.map(t => `<div class="item-bar"><div><div class="item-title">${esc(t.merchant)}</div><div class="item-meta">${new Date(t.occurred_at).toLocaleString()}</div><div class="tag-row"><span class="tag-pill">${esc(t.category)}</span></div></div><div class="amt-${esc(t.direction)}">${t.direction==='credit'?'+':'-'}${esc(t.currency)} ${esc(t.amount)}</div></div>`).join("") : "<div class='empty'>No transactions yet.</div>";
+
+        const taskHtml = tasks.length ? tasks.map(t => `<div class="item-bar"><div><div class="item-title">[${esc(t.priority)}] ${esc(t.title)}</div><div class="item-meta">${esc(t.project)} · ${esc(t.status)}</div></div><button class="btn-pill dark sm" onclick="doneTask(${Number(t.id)})">Done</button></div>`).join("") : "<div class='empty'>No open tasks.</div>";
+        document.getElementById("task-list").innerHTML = taskHtml;
+        document.getElementById("overview-tasks").innerHTML = tasks.slice(0, 4).map(t => `<div class="item-bar"><div><div class="item-title">[${esc(t.priority)}] ${esc(t.title)}</div><div class="item-meta">${esc(t.project)}</div></div><button class="btn-pill dark sm" onclick="doneTask(${Number(t.id)})">Done</button></div>`).join("") || "<div class='empty'>No open tasks.</div>";
+
+        const remHtml = rems.length ? rems.map(r => `<div class="item-bar"><div><div class="item-title">${esc(r.title)}</div><div class="item-meta">${new Date(r.due_at).toLocaleString()}${r.recurrence?' · '+esc(r.recurrence):''}</div></div><button class="btn-pill dark sm" onclick="doneRem(${Number(r.id)})">Done</button></div>`).join("") : "<div class='empty'>No active reminders.</div>";
         document.getElementById("rem-list").innerHTML = remHtml;
+        document.getElementById("overview-rem").innerHTML = remHtml;
 
-        const noteHtml = notes.length ? notes.map(n => `
-          <div class="item-bar col">
-            <div class="item-title">${esc(n.title)}</div>
-            <div class="item-meta" style="font-size:13px">${esc(n.content)}</div>
-            ${n.tags ? `<div class="tag-row">${n.tags.split(',').map(tg => `<span class="tag-pill">${esc(tg.trim())}</span>`).join('')}</div>` : ''}
-          </div>
-        `).join("") : "<div class='empty'>No notes yet.</div>";
-        document.getElementById("overview-notes").innerHTML = noteHtml;
+        const noteHtml = notes.length ? notes.map(n => `<div class="item-bar col"><div class="item-title">${esc(n.title)}</div><div class="item-meta" style="font-size:13px">${esc(n.content)}</div>${n.tags?`<div class="tag-row">${n.tags.split(',').map(tg=>`<span class="tag-pill">${esc(tg.trim())}</span>`).join('')}</div>`:''}</div>`).join("") : "<div class='empty'>No notes yet.</div>";
         document.getElementById("note-list").innerHTML = noteHtml;
+        document.getElementById("overview-notes").innerHTML = notes.slice(0, 3).map(n => `<div class="item-bar col"><div class="item-title">${esc(n.title)}</div><div class="item-meta">${esc(n.content.slice(0,90))}</div></div>`).join("") || "<div class='empty'>No notes yet.</div>";
 
-        const habHtml = habs.length ? habs.map(h => `
-          <div class="item-bar">
-            <div>
-              <div class="item-title">${esc(h.name)}</div>
-              <div class="item-meta">Target: ${esc(h.target_per_day)} ${esc(h.unit)}</div>
-            </div>
-            <span class="tag-pill">${esc(h.today_count)} / ${esc(h.target_per_day)}</span>
-          </div>
-        `).join("") : "<div class='empty'>No habits tracked yet.</div>";
-        document.getElementById("overview-hab").innerHTML = habHtml;
+        document.getElementById("bm-list").innerHTML = bms.length ? bms.map(b => {
+          const safeUrl = /^https?:\/\//i.test(b.url || "") ? esc(b.url) : "#";
+          return `<div class="item-bar"><div><div class="item-title"><a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--navy)">${esc(b.title)}</a></div><div class="item-meta">${esc(b.tags || b.url)}</div></div>${b.read?'<span class="tag-pill good">Read</span>':`<button class="btn-pill dark sm" onclick="readBm(${Number(b.id)})">Read</button>`}</div>`;
+        }).join("") : "<div class='empty'>No bookmarks saved.</div>";
+
+        document.getElementById("doc-list").innerHTML = docs.length ? docs.map(d => `<div class="item-bar"><div><div class="item-title">${esc(d.title)}</div><div class="item-meta">${esc(d.doc_type)} · Expires: ${esc(d.expiry_date || 'N/A')}</div></div><span class="tag-pill ${d.expiring_soon?'bad':'good'}">${d.days_left!==null?d.days_left+'d left':'Tracked'}</span></div>`).join("") : "<div class='empty'>No document expiries tracked.</div>";
+
+        const habHtml = habs.length ? habs.map(h => `<div class="item-bar"><div><div class="item-title">${esc(h.name)}</div><div class="item-meta">Streak: ${esc(h.streak_days)}d · Target: ${esc(h.target_per_day)} ${esc(h.unit)}</div></div><span class="tag-pill">${esc(h.today_count)} / ${esc(h.target_per_day)}</span></div>`).join("") : "<div class='empty'>No habits tracked yet.</div>";
         document.getElementById("hab-list").innerHTML = habHtml;
+        document.getElementById("overview-hab").innerHTML = habHtml;
 
-        setBanner(`Synced at ${new Date().toLocaleTimeString()} · ${budStatus.budgets.length} budget(s), ${txs.length} transaction(s), ${rems.length} reminder(s), ${notes.length} note(s), ${habs.length} habit(s)`, "ok");
-      } catch (e) {
-        setBanner(`Could not load data: ${e.message}. Check your API_BEARER_TOKEN.`, "err");
-      }
+        const avgs = health.averages || [], hlogs = health.logs || [];
+        document.getElementById("health-list").innerHTML =
+          (avgs.length ? avgs.map(a => `<div class="item-bar"><div><div class="item-title">${esc(a.metric)} (14d avg)</div><div class="item-meta">${a.entries} entries · Latest: ${a.latest} ${esc(a.unit)}</div></div><span class="tag-pill good">${a.average} ${esc(a.unit)}</span></div>`).join("") : "<div class='empty'>No health logs yet.</div>")
+          + hlogs.slice(0, 6).map(l => `<div class="item-bar"><div><div class="item-title">${esc(l.metric)}: ${l.value} ${esc(l.unit)}</div><div class="item-meta">${esc(l.log_date)} ${l.notes?'· '+esc(l.notes):''}</div></div></div>`).join("");
+
+        const jobHtml = jobs.length ? jobs.map(j => `<div class="item-bar"><div><div class="item-title">${esc(j.company)} — ${esc(j.role)}</div><div class="item-meta">${esc(j.status)}${j.follow_up_date?' · Follow up '+esc(j.follow_up_date):''}</div></div><span class="tag-pill">${esc(j.status.toUpperCase())}</span></div>`).join("") : "<div class='empty'>No applications tracked.</div>";
+        document.getElementById("job-list").innerHTML = jobHtml;
+        document.getElementById("overview-jobs").innerHTML = jobs.slice(0, 4).map(j => `<div class="item-bar"><div><div class="item-title">${esc(j.company)} — ${esc(j.role)}</div><div class="item-meta">${esc(j.status)}</div></div><span class="tag-pill">${esc(j.status)}</span></div>`).join("") || "<div class='empty'>No jobs tracked yet.</div>";
+
+        const crmHtml = crm.length ? crm.map(c => `<div class="item-bar"><div><div class="item-title">${esc(c.name)} ${c.company?'('+esc(c.company)+')':''}</div><div class="item-meta">${esc(c.relationship)} · Last: ${esc(c.last_contacted||'Never')}</div></div><span class="tag-pill ${c.overdue?'warn':'good'}">${c.overdue?'Ping Due':'Recent'}</span></div>`).join("") : "<div class='empty'>No contacts saved.</div>";
+        document.getElementById("crm-list").innerHTML = crmHtml;
+        document.getElementById("overview-crm").innerHTML = overdueCrm.slice(0, 3).map(c => `<div class="item-bar"><div><div class="item-title">Ping ${esc(c.name)}</div><div class="item-meta">${esc(c.relationship)} · ${c.days_since_contact!==null?c.days_since_contact+'d ago':'Never'}</div></div><span class="tag-pill warn">Due</span></div>`).join("");
+
+        setBanner(`Synced · ${txs.length} tx · ${tasks.length} tasks · ${rems.length} reminders · ${subs.length} bills · ${jobs.length} jobs · ${notes.length} notes · ${docs.length} docs`, "ok");
+      } catch (e) { setBanner(`Sync error: ${e.message}`, "err"); }
     }
 
-    async function saveBudget() {
+    async function runGlobalSearch() {
+      const q = document.getElementById("global-q").value.trim();
+      if (!q) return;
       try {
-        await api("/v1/budgets", {
-          method: "POST",
-          body: JSON.stringify({
-            category: document.getElementById("bud-category").value,
-            monthly_limit: parseFloat(document.getElementById("bud-limit").value)
-          })
-        });
-        await loadAll();
-      } catch (e) {
-        setBanner(e.message, "err");
-      }
+        const res = await api("/v1/search?q=" + encodeURIComponent(q));
+        document.getElementById("search-results-card").classList.remove("hidden");
+        document.getElementById("search-meta").textContent = `${res.total_hits} match(es) for "${res.query}"`;
+        const blocks = Object.entries(res.results || {}).map(([kind, items]) =>
+          items.map(it => `<div class="item-bar"><div><div class="item-title">[${esc(kind.toUpperCase())}] ${esc(it.title || it.name || it.merchant || it.company || it.person)}</div><div class="item-meta">${esc(JSON.stringify(it).slice(0, 140))}</div></div></div>`).join("")
+        ).join("");
+        document.getElementById("search-results-body").innerHTML = blocks || "<div class='empty'>No matching records across PersonalOS.</div>";
+      } catch (e) { setBanner(e.message, "err"); }
     }
 
-    async function addTx() {
-      try {
-        await api("/v1/transactions", {
-          method: "POST",
-          body: JSON.stringify({
-            amount: parseFloat(document.getElementById("tx-amount").value),
-            merchant: document.getElementById("tx-merchant").value,
-            category: document.getElementById("tx-category").value,
-            direction: document.getElementById("tx-direction").value
-          })
-        });
-        await loadAll();
-      } catch (e) {
-        setBanner(e.message, "err");
-      }
+    async function postReload(url, body, method = "POST") {
+      try { await api(url, { method, body: body ? JSON.stringify(body) : undefined }); await loadAll(); }
+      catch (e) { setBanner(e.message, "err"); }
     }
-
-    async function addRem() {
-      try {
-        const dueLocal = document.getElementById("rem-due").value;
-        await api("/v1/reminders", {
-          method: "POST",
-          body: JSON.stringify({
-            title: document.getElementById("rem-title").value,
-            due_at: new Date(dueLocal).toISOString(),
-            recurrence: document.getElementById("rem-rec").value || null,
-            notes: document.getElementById("rem-notes").value || null
-          })
-        });
-        await loadAll();
-      } catch (e) {
-        setBanner(e.message, "err");
-      }
-    }
-
-    async function doneRem(id) {
-      try {
-        await api(`/v1/reminders/${id}/complete`, { method: "PATCH" });
-        await loadAll();
-      } catch (e) {
-        setBanner(e.message, "err");
-      }
-    }
-
-    async function addNote() {
-      try {
-        await api("/v1/notes", {
-          method: "POST",
-          body: JSON.stringify({
-            title: document.getElementById("note-title").value,
-            content: document.getElementById("note-content").value,
-            tags: document.getElementById("note-tags").value
-          })
-        });
-        await loadAll();
-      } catch (e) {
-        setBanner(e.message, "err");
-      }
-    }
-
-    async function logHab() {
-      try {
-        await api("/v1/habits/log", {
-          method: "POST",
-          body: JSON.stringify({
-            name: document.getElementById("hab-name").value,
-            count: parseInt(document.getElementById("hab-count").value || "1", 10),
-            target_per_day: parseInt(document.getElementById("hab-target").value || "1", 10),
-            unit: document.getElementById("hab-unit").value || "times"
-          })
-        });
-        await loadAll();
-      } catch (e) {
-        setBanner(e.message, "err");
-      }
-    }
+    const saveBudget = () => postReload("/v1/budgets", { category: document.getElementById("bud-category").value, monthly_limit: parseFloat(document.getElementById("bud-limit").value) });
+    const addTx = () => postReload("/v1/transactions", { amount: parseFloat(document.getElementById("tx-amount").value), merchant: document.getElementById("tx-merchant").value, category: document.getElementById("tx-category").value, direction: document.getElementById("tx-direction").value });
+    const addSub = () => postReload("/v1/subscriptions", { name: document.getElementById("sub-name").value, amount: parseFloat(document.getElementById("sub-amount").value), cadence: document.getElementById("sub-cadence").value, next_due_date: document.getElementById("sub-due").value || null });
+    const cycleSub = (id) => postReload(`/v1/subscriptions/${id}/cycle`, null);
+    const addSplit = () => postReload("/v1/splits", { person: document.getElementById("sp-person").value, amount: parseFloat(document.getElementById("sp-amount").value), direction: document.getElementById("sp-dir").value, description: document.getElementById("sp-desc").value });
+    const settleSplit = (id) => postReload("/v1/splits/settle", { split_id: id });
+    const addTask = () => postReload("/v1/tasks", { title: document.getElementById("task-title").value, project: document.getElementById("task-project").value, priority: document.getElementById("task-prio").value });
+    const doneTask = (id) => postReload(`/v1/tasks/${id}/status`, { status: "done" }, "PATCH");
+    const addRem = () => postReload("/v1/reminders", { title: document.getElementById("rem-title").value, due_at: new Date(document.getElementById("rem-due").value).toISOString(), recurrence: document.getElementById("rem-rec").value || null, notes: document.getElementById("rem-notes").value || null });
+    const doneRem = (id) => postReload(`/v1/reminders/${id}/complete`, null, "PATCH");
+    const addNote = () => postReload("/v1/notes", { title: document.getElementById("note-title").value, content: document.getElementById("note-content").value, tags: document.getElementById("note-tags").value });
+    const addBookmark = () => postReload("/v1/bookmarks", { title: document.getElementById("bm-title").value, url: document.getElementById("bm-url").value, tags: document.getElementById("bm-tags").value });
+    const readBm = (id) => postReload(`/v1/bookmarks/${id}/read`, null, "PATCH");
+    const addDoc = () => postReload("/v1/docs-vault", { title: document.getElementById("doc-title").value, doc_type: document.getElementById("doc-type").value, expiry_date: document.getElementById("doc-exp").value || null, notes: document.getElementById("doc-notes").value });
+    const logHab = () => postReload("/v1/habits/log", { name: document.getElementById("hab-name").value, count: parseInt(document.getElementById("hab-count").value || "1", 10), target_per_day: parseInt(document.getElementById("hab-target").value || "1", 10), unit: document.getElementById("hab-unit").value || "times" });
+    const logHealth = () => postReload("/v1/health/logs", { metric: document.getElementById("hl-metric").value, value: parseFloat(document.getElementById("hl-val").value), notes: document.getElementById("hl-notes").value });
+    const addJob = () => postReload("/v1/jobs", { company: document.getElementById("job-company").value, role: document.getElementById("job-role").value, status: document.getElementById("job-status").value, url: document.getElementById("job-url").value });
+    const addContact = () => postReload("/v1/contacts", { name: document.getElementById("crm-name").value, company: document.getElementById("crm-company").value, relationship: document.getElementById("crm-rel").value, cadence_days: parseInt(document.getElementById("crm-cadence").value || "45", 10), notes: document.getElementById("crm-notes").value });
 
     checkHealth();
     loadAll();

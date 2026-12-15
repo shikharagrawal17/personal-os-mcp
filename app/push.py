@@ -1,10 +1,14 @@
 import base64
 import json
 import logging
-from typing import Any
+from typing import Any, Dict, Optional
 import httpx
-from google.auth.transport.requests import Request as GoogleAuthRequest
-from google.oauth2 import service_account
+try:
+    from google.auth.transport.requests import Request as GoogleAuthRequest
+    from google.oauth2 import service_account
+except ImportError:  # pragma: no cover - optional in lightweight local unit runs
+    GoogleAuthRequest = None
+    service_account = None
 from sqlalchemy import select
 from .config import settings
 from .db import SessionLocal
@@ -14,7 +18,7 @@ logger = logging.getLogger("personalos.push")
 FCM_SCOPE = ["https://www.googleapis.com/auth/firebase.messaging"]
 
 
-def _load_service_account_info() -> dict[str, Any] | None:
+def _load_service_account_info() -> Optional[Dict[str, Any]]:
     raw = settings.firebase_service_account_json.strip()
     if not raw:
         return None
@@ -29,11 +33,13 @@ def _load_service_account_info() -> dict[str, Any] | None:
 
 
 def notify_devices_sync_reminders(
-    reminder_id: int | None = None,
+    reminder_id: Optional[int] = None,
     title: str = "",
     due_at: str = "",
     notes: str = "",
-) -> dict[str, Any]:
+) -> Dict[str, Any]:
+    if service_account is None or GoogleAuthRequest is None:
+        return {"sent": 0, "reason": "google_auth_unavailable"}
     info = _load_service_account_info()
     if not info:
         return {"sent": 0, "reason": "fcm_not_configured"}

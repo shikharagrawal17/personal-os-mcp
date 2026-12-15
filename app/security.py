@@ -1,6 +1,7 @@
 import hashlib
 import secrets
 from datetime import datetime, timezone
+from typing import Optional
 from fastapi import Header, HTTPException
 from sqlalchemy import select
 from .config import settings
@@ -8,16 +9,16 @@ from .db import SessionLocal
 from .models import OAuthToken
 
 
-def check_token(header: str | None, expected: str):
+def check_token(header: Optional[str], expected: str):
     if not header or not header.startswith("Bearer ") or not secrets.compare_digest(header[7:].strip(), expected):
         raise HTTPException(status_code=401, detail="Invalid or missing bearer token")
 
 
-def require_api(authorization: str | None = Header(default=None)):
+def require_api(authorization: Optional[str] = Header(default=None)):
     check_token(authorization, settings.api_bearer_token)
 
 
-def require_device(authorization: str | None = Header(default=None)):
+def require_device(authorization: Optional[str] = Header(default=None)):
     check_token(authorization, settings.device_bearer_token)
 
 

@@ -1,0 +1,751 @@
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from typing import Any, Dict, List, Optional
+from sqlalchemy import func, or_, select
+from .categorizer import infer_category
+from .config import settings
+from .db import SessionLocal
+from .models import (
+    Bookmark,
+    Budget,
+    Contact,
+    DocVaultItem,
+    Habit,
+    HabitLog,
+    HealthLog,
+    JobApplication,
+    Note,
+    Reminder,
+    SplitEntry,
+    Subscription,
+    Task,
+    Transaction,
+)
+
+CADENCE_DAYS = {"weekly": 7, "monthly": 30, "quarterly": 90, "yearly": 365}
+PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+
+
+def _parse_date(val: Optional[str], default: Optional[date] = None) -> Optional[date]:
+    if not val or not str(val).strip():
+        return default
+    raw = str(val).strip()[:10]
+    return date.fromisoformat(raw)
+
+
+def _parse_dt(val: Optional[str]) -> Optional[datetime]:
+    if not val or not str(val).strip():
+        return None
+    dt = datetime.fromisoformat(str(val).strip())
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+# ---------------- Tasks ----------------
+
+def create_task(
+    *,
+    title: str,
+    project: str = "Inbox",
+    priority: str = "P2",
+    due_at: Optional[str] = None,
+    notes: str = "",
+) -> Dict[str, Any]:
+    prio = priority.strip().upper() if priority.strip().upper() in PRIORITY_ORDER else "P2"
+    dt = _parse_dt(due_at)
+    with SessionLocal() as db:
+        row = Task(
+            title=title.strip()[:240],
+            project=(project.strip() or "Inbox")[:80],
+            priority=prio,
+            status="todo",
+            due_at=dt,
+            notes=notes.strip() or None,
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return _task_dict(row)
+
+
+def _task_dict(r: Task) -> Dict[str, Any]:
+    return {
+        "id": r.id,
+        "title": r.title,
+        "project": r.project,
+        "priority": r.priority,
+        "status": r.status,
+        "due_at": r.due_at.isoformat() if r.due_at else None,
+        "notes": r.notes,
+    }
+
+
+def list_tasks(status: str = "open", project: str = "", priority: str = "") -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        stmt = select(Task)
+        if status == "open":
+            stmt = stmt.where(Task.status != "done")
+        elif status in ("todo", "in_progress", "done"):
+            stmt = stmt.where(Task.status == status)
+        if project.strip():
+            stmt = stmt.where(func.lower(Task.project) == project.strip().lower())
+        if priority.strip():
+            stmt = stmt.where(func.upper(Task.priority) == priority.strip().upper())
+        rows = db.scalars(stmt.order_by(Task.created_at.desc()).limit(150)).all()
+        rows_sorted = sorted(rows, key=lambda r: (PRIORITY_ORDER.get(r.priority, 2), r.due_at or datetime.max.replace(tzinfo=timezone.utc), -r.id))
+        return [_task_dict(r) for r in rows_sorted]
+
+
+def update_task_status(task_id: int, status: str) -> Dict[str, Any]:
+    clean = status.strip().lower()
+    if clean not in ("todo", "in_progress", "done"):
+        return {"updated": False, "error": "status must be todo, in_progress, or done"}
+    with SessionLocal() as db:
+        row = db.get(Task, task_id)
+        if not row:
+            return {"updated": False, "error": "Task not found"}
+        row.status = clean
+        db.commit()
+        return {"updated": True, "task": _task_dict(row)}
+
+
+# ---------------- Subscriptions ----------------
+
+def upsert_subscription(
+    *,
+    name: str,
+    amount: float,
+    cadence: str = "monthly",
+    next_due_date: Optional[str] = None,
+    category: str = "",
+    auto_pay: bool = True,
+    notes: str = "",
+) -> Dict[str, Any]:
+    clean_name = name.strip()[:140]
+    cad = cadence.strip().lower() if cadence.strip().lower() in CADENCE_DAYS else "monthly"
+    due = _parse_date(next_due_date, default=date.today() + timedelta(days=CADENCE_DAYS[cad]))
+    cat = category.strip() or infer_category(clean_name)
+    with SessionLocal() as db:
+        row = db.scalar(select(Subscription).where(func.lower(Subscription.name) == clean_name.lower()))
+        if row:
+            row.amount = Decimal(str(amount))
+            row.cadence = cad
+            row.next_due_date = due
+            row.category = cat[:80]
+            row.auto_pay = auto_pay
+            row.active = True
+            if notes:
+                row.notes = notes
+        else:
+            row = Subscription(
+                name=clean_name,
+                amount=Decimal(str(amount)),
+                currency=settings.default_currency,
+                cadence=cad,
+                next_due_date=due,
+                category=cat[:80],
+                auto_pay=auto_pay,
+                active=True,
+                notes=notes or None,
+            )
+            db.add(row)
+        db.commit()
+        db.refresh(row)
+        return _sub_dict(row)
+
+
+def _sub_dict(r: Subscription) -> Dict[str, Any]:
+    days_until = (r.next_due_date - date.today()).days
+    return {
+        "id": r.id,
+        "name": r.name,
+        "amount": str(r.amount),
+        "currency": r.currency,
+        "cadence": r.cadence,
+        "next_due_date": r.next_due_date.isoformat(),
+        "days_until_due": days_until,
+        "category": r.category,
+        "auto_pay": r.auto_pay,
+        "active": r.active,
+        "notes": r.notes,
+    }
+
+
+def list_subscriptions(within_days: Optional[int] = None, include_inactive: bool = False) -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        stmt = select(Subscription).order_by(Subscription.next_due_date.asc())
+        if not include_inactive:
+            stmt = stmt.where(Subscription.active.is_(True))
+        if within_days is not None:
+            cutoff = date.today() + timedelta(days=max(within_days, 0))
+            stmt = stmt.where(Subscription.next_due_date <= cutoff)
+        return [_sub_dict(r) for r in db.scalars(stmt).all()]
+
+
+def advance_subscription_cycle(sub_id: int, record_expense: bool = True) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        row = db.get(Subscription, sub_id)
+        if not row:
+            return {"updated": False, "error": "Subscription not found"}
+        tx_id = None
+        if record_expense:
+            tx = Transaction(
+                amount=row.amount,
+                currency=row.currency,
+                direction="debit",
+                merchant=row.name[:160],
+                category=row.category,
+                source="subscription_cycle",
+                is_recurring=True,
+                occurred_at=datetime.now(timezone.utc),
+            )
+            db.add(tx)
+            db.flush()
+            tx_id = tx.id
+        row.next_due_date = row.next_due_date + timedelta(days=CADENCE_DAYS.get(row.cadence, 30))
+        db.commit()
+        db.refresh(row)
+        return {"updated": True, "transaction_id": tx_id, "subscription": _sub_dict(row)}
+
+
+# ---------------- Splits / IOUs ----------------
+
+def add_split(
+    *,
+    person: str,
+    amount: float,
+    direction: str = "owed_to_me",
+    description: str = "",
+) -> Dict[str, Any]:
+    dir_clean = direction.strip().lower()
+    if dir_clean not in ("owed_to_me", "i_owe"):
+        dir_clean = "owed_to_me"
+    with SessionLocal() as db:
+        row = SplitEntry(
+            person=person.strip()[:120],
+            amount=Decimal(str(amount)),
+            currency=settings.default_currency,
+            direction=dir_clean,
+            description=description.strip()[:240],
+            settled=False,
+            occurred_at=datetime.now(timezone.utc),
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return _split_dict(row)
+
+
+def _split_dict(r: SplitEntry) -> Dict[str, Any]:
+    return {
+        "id": r.id,
+        "person": r.person,
+        "amount": str(r.amount),
+        "currency": r.currency,
+        "direction": r.direction,
+        "description": r.description,
+        "settled": r.settled,
+        "occurred_at": r.occurred_at.isoformat() if r.occurred_at else None,
+    }
+
+
+def list_splits(include_settled: bool = False) -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        stmt = select(SplitEntry).order_by(SplitEntry.occurred_at.desc()).limit(150)
+        if not include_settled:
+            stmt = stmt.where(SplitEntry.settled.is_(False))
+        return [_split_dict(r) for r in db.scalars(stmt).all()]
+
+
+def split_balances() -> Dict[str, Any]:
+    with SessionLocal() as db:
+        rows = db.scalars(select(SplitEntry).where(SplitEntry.settled.is_(False))).all()
+        by_person: Dict[str, Decimal] = {}
+        display_names: Dict[str, str] = {}
+        for r in rows:
+            key = r.person.strip().lower()
+            display_names.setdefault(key, r.person.strip())
+            delta = r.amount if r.direction == "owed_to_me" else -r.amount
+            by_person[key] = by_person.get(key, Decimal("0")) + delta
+
+        balances = []
+        total_owed_to_me = Decimal("0")
+        total_i_owe = Decimal("0")
+        for key, net in sorted(by_person.items(), key=lambda kv: abs(kv[1]), reverse=True):
+            if net > 0:
+                total_owed_to_me += net
+                status = "owes_you"
+            elif net < 0:
+                total_i_owe += -net
+                status = "you_owe"
+            else:
+                status = "even"
+            balances.append(
+                {
+                    "person": display_names[key],
+                    "net_amount": str(abs(net)),
+                    "status": status,
+                    "currency": settings.default_currency,
+                }
+            )
+        return {
+            "currency": settings.default_currency,
+            "total_owed_to_me": str(total_owed_to_me),
+            "total_i_owe": str(total_i_owe),
+            "net_balance": str(total_owed_to_me - total_i_owe),
+            "balances": balances,
+        }
+
+
+def settle_split(split_id: Optional[int] = None, person: Optional[str] = None) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        count = 0
+        if split_id is not None:
+            row = db.get(SplitEntry, split_id)
+            if not row:
+                return {"settled": False, "error": "Split not found"}
+            row.settled = True
+            count = 1
+        elif person and person.strip():
+            rows = db.scalars(
+                select(SplitEntry).where(
+                    SplitEntry.settled.is_(False),
+                    func.lower(SplitEntry.person) == person.strip().lower(),
+                )
+            ).all()
+            for r in rows:
+                r.settled = True
+                count += 1
+        db.commit()
+        return {"settled": count > 0, "settled_count": count}
+
+
+# ---------------- Bookmarks ----------------
+
+def save_bookmark(
+    *,
+    title: str,
+    url: str,
+    tags: str = "",
+    summary: str = "",
+) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        row = Bookmark(
+            title=(title.strip() or url.strip())[:240],
+            url=url.strip(),
+            tags=tags.strip()[:240],
+            summary=summary.strip() or None,
+            read=False,
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return _bookmark_dict(row)
+
+
+def _bookmark_dict(r: Bookmark) -> Dict[str, Any]:
+    return {
+        "id": r.id,
+        "title": r.title,
+        "url": r.url,
+        "tags": r.tags,
+        "summary": r.summary,
+        "read": r.read,
+        "created_at": r.created_at.isoformat() if r.created_at else None,
+    }
+
+
+def list_bookmarks(unread_only: bool = False, q: str = "") -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        stmt = select(Bookmark).order_by(Bookmark.read.asc(), Bookmark.created_at.desc()).limit(100)
+        if unread_only:
+            stmt = stmt.where(Bookmark.read.is_(False))
+        if q.strip():
+            like = f"%{q.strip()}%"
+            stmt = stmt.where(or_(Bookmark.title.ilike(like), Bookmark.url.ilike(like), Bookmark.tags.ilike(like)))
+        return [_bookmark_dict(r) for r in db.scalars(stmt).all()]
+
+
+def mark_bookmark_read(bookmark_id: int) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        row = db.get(Bookmark, bookmark_id)
+        if not row:
+            return {"updated": False, "error": "Bookmark not found"}
+        row.read = True
+        db.commit()
+        return {"updated": True, "bookmark": _bookmark_dict(row)}
+
+
+# ---------------- Health Logs ----------------
+
+def log_health(
+    *,
+    metric: str,
+    value: float,
+    unit: str = "",
+    notes: str = "",
+    log_date: Optional[str] = None,
+) -> Dict[str, Any]:
+    d = _parse_date(log_date, default=date.today())
+    clean_metric = metric.strip().lower()[:60]
+    default_units = {"sleep_hrs": "hrs", "weight_kg": "kg", "steps": "steps", "workout": "mins", "mood": "/5"}
+    resolved_unit = unit.strip()[:32] or default_units.get(clean_metric, "")
+    with SessionLocal() as db:
+        row = HealthLog(
+            log_date=d,
+            metric=clean_metric,
+            value=float(value),
+            unit=resolved_unit,
+            notes=notes.strip()[:240] or None,
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return {
+            "id": row.id,
+            "log_date": row.log_date.isoformat(),
+            "metric": row.metric,
+            "value": row.value,
+            "unit": row.unit,
+            "notes": row.notes,
+        }
+
+
+def health_summary(days: int = 14) -> Dict[str, Any]:
+    cutoff = date.today() - timedelta(days=max(days, 1))
+    with SessionLocal() as db:
+        rows = db.scalars(
+            select(HealthLog).where(HealthLog.log_date >= cutoff).order_by(HealthLog.log_date.desc(), HealthLog.id.desc())
+        ).all()
+        grouped: Dict[str, List[HealthLog]] = {}
+        for r in rows:
+            grouped.setdefault(r.metric, []).append(r)
+        averages = []
+        for metric, items in sorted(grouped.items()):
+            avg_val = round(sum(i.value for i in items) / len(items), 2)
+            averages.append(
+                {
+                    "metric": metric,
+                    "entries": len(items),
+                    "average": avg_val,
+                    "latest": items[0].value,
+                    "unit": items[0].unit,
+                }
+            )
+        recent = [
+            {
+                "id": r.id,
+                "log_date": r.log_date.isoformat(),
+                "metric": r.metric,
+                "value": r.value,
+                "unit": r.unit,
+                "notes": r.notes,
+            }
+            for r in rows[:40]
+        ]
+        return {"window_days": days, "averages": averages, "logs": recent}
+
+
+# ---------------- Career / Job Applications ----------------
+
+def log_job_application(
+    *,
+    company: str,
+    role: str,
+    location: str = "",
+    status: str = "applied",
+    url: str = "",
+    fit_score: int = 0,
+    follow_up_date: Optional[str] = None,
+    notes: str = "",
+) -> Dict[str, Any]:
+    valid = {"saved", "applied", "oa", "interview", "offer", "rejected"}
+    st = status.strip().lower() if status.strip().lower() in valid else "applied"
+    fdate = _parse_date(follow_up_date, default=(date.today() + timedelta(days=7) if st == "applied" else None))
+    with SessionLocal() as db:
+        row = JobApplication(
+            company=company.strip()[:140],
+            role=role.strip()[:180],
+            location=location.strip()[:120],
+            status=st,
+            url=url.strip(),
+            fit_score=max(0, min(100, int(fit_score))),
+            follow_up_date=fdate,
+            notes=notes.strip() or None,
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return _job_dict(row)
+
+
+def _job_dict(r: JobApplication) -> Dict[str, Any]:
+    return {
+        "id": r.id,
+        "company": r.company,
+        "role": r.role,
+        "location": r.location,
+        "status": r.status,
+        "url": r.url,
+        "fit_score": r.fit_score,
+        "follow_up_date": r.follow_up_date.isoformat() if r.follow_up_date else None,
+        "notes": r.notes,
+    }
+
+
+def list_job_applications(status: str = "all") -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        stmt = select(JobApplication).order_by(JobApplication.updated_at.desc(), JobApplication.id.desc()).limit(100)
+        if status and status != "all":
+            stmt = stmt.where(JobApplication.status == status.strip().lower())
+        return [_job_dict(r) for r in db.scalars(stmt).all()]
+
+
+def update_job_status(job_id: int, status: str, notes: str = "") -> Dict[str, Any]:
+    valid = {"saved", "applied", "oa", "interview", "offer", "rejected"}
+    st = status.strip().lower()
+    if st not in valid:
+        return {"updated": False, "error": f"status must be one of {sorted(valid)}"}
+    with SessionLocal() as db:
+        row = db.get(JobApplication, job_id)
+        if not row:
+            return {"updated": False, "error": "Job application not found"}
+        row.status = st
+        if notes.strip():
+            row.notes = notes.strip()
+        db.commit()
+        db.refresh(row)
+        return {"updated": True, "job": _job_dict(row)}
+
+
+# ---------------- Document Expiry Vault ----------------
+
+def add_doc_expiry(
+    *,
+    title: str,
+    doc_type: str = "other",
+    expiry_date: Optional[str] = None,
+    reminder_days_before: int = 30,
+    notes: str = "",
+) -> Dict[str, Any]:
+    exp = _parse_date(expiry_date)
+    with SessionLocal() as db:
+        row = DocVaultItem(
+            title=title.strip()[:180],
+            doc_type=(doc_type.strip().lower() or "other")[:60],
+            expiry_date=exp,
+            reminder_days_before=max(1, int(reminder_days_before)),
+            notes=notes.strip() or None,
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return _doc_dict(row)
+
+
+def _doc_dict(r: DocVaultItem) -> Dict[str, Any]:
+    days_left = (r.expiry_date - date.today()).days if r.expiry_date else None
+    return {
+        "id": r.id,
+        "title": r.title,
+        "doc_type": r.doc_type,
+        "expiry_date": r.expiry_date.isoformat() if r.expiry_date else None,
+        "days_left": days_left,
+        "expiring_soon": days_left is not None and days_left <= r.reminder_days_before,
+        "reminder_days_before": r.reminder_days_before,
+        "notes": r.notes,
+    }
+
+
+def list_doc_expiries(within_days: Optional[int] = None) -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        stmt = select(DocVaultItem).order_by(DocVaultItem.expiry_date.asc()).limit(100)
+        if within_days is not None:
+            cutoff = date.today() + timedelta(days=max(within_days, 0))
+            stmt = stmt.where(DocVaultItem.expiry_date.is_not(None), DocVaultItem.expiry_date <= cutoff)
+        return [_doc_dict(r) for r in db.scalars(stmt).all()]
+
+
+# ---------------- Personal CRM / Contacts ----------------
+
+def upsert_contact(
+    *,
+    name: str,
+    relationship: str = "peer",
+    company: str = "",
+    contact_info: str = "",
+    last_contacted: Optional[str] = None,
+    cadence_days: int = 45,
+    notes: str = "",
+) -> Dict[str, Any]:
+    clean = name.strip()[:140]
+    lc = _parse_date(last_contacted, default=date.today())
+    with SessionLocal() as db:
+        row = db.scalar(select(Contact).where(func.lower(Contact.name) == clean.lower()))
+        if row:
+            row.relationship = (relationship.strip().lower() or row.relationship)[:60]
+            if company.strip():
+                row.company = company.strip()[:140]
+            if contact_info.strip():
+                row.contact_info = contact_info.strip()[:200]
+            row.last_contacted = lc
+            row.cadence_days = max(1, int(cadence_days))
+            if notes.strip():
+                row.notes = notes.strip()
+        else:
+            row = Contact(
+                name=clean,
+                relationship=(relationship.strip().lower() or "peer")[:60],
+                company=company.strip()[:140],
+                contact_info=contact_info.strip()[:200],
+                last_contacted=lc,
+                cadence_days=max(1, int(cadence_days)),
+                notes=notes.strip() or None,
+            )
+            db.add(row)
+        db.commit()
+        db.refresh(row)
+        return _contact_dict(row)
+
+
+def _contact_dict(r: Contact) -> Dict[str, Any]:
+    days_since = (date.today() - r.last_contacted).days if r.last_contacted else None
+    overdue = days_since is None or days_since >= r.cadence_days
+    return {
+        "id": r.id,
+        "name": r.name,
+        "relationship": r.relationship,
+        "company": r.company,
+        "contact_info": r.contact_info,
+        "last_contacted": r.last_contacted.isoformat() if r.last_contacted else None,
+        "days_since_contact": days_since,
+        "cadence_days": r.cadence_days,
+        "overdue": overdue,
+        "notes": r.notes,
+    }
+
+
+def list_contacts(only_overdue: bool = False) -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        rows = [_contact_dict(r) for r in db.scalars(select(Contact).order_by(Contact.name.asc())).all()]
+        if only_overdue:
+            return [c for c in rows if c["overdue"]]
+        return rows
+
+
+# ---------------- Habits Helper ----------------
+
+def compute_habit_streaks() -> List[Dict[str, Any]]:
+    today = date.today()
+    with SessionLocal() as db:
+        habits = db.scalars(select(Habit).order_by(Habit.name.asc())).all()
+        results = []
+        for h in habits:
+            logs = db.scalars(
+                select(HabitLog).where(HabitLog.habit_id == h.id).order_by(HabitLog.log_date.desc()).limit(60)
+            ).all()
+            by_day = {lg.log_date: lg.count for lg in logs}
+            streak = 0
+            cursor = today if by_day.get(today, 0) >= h.target_per_day else today - timedelta(days=1)
+            while by_day.get(cursor, 0) >= h.target_per_day:
+                streak += 1
+                cursor -= timedelta(days=1)
+            results.append(
+                {
+                    "id": h.id,
+                    "name": h.name,
+                    "today_count": by_day.get(today, 0),
+                    "target_per_day": h.target_per_day,
+                    "unit": h.unit,
+                    "streak_days": streak,
+                }
+            )
+        return results
+
+
+# ---------------- Cross-OS Universal Search & Unified Briefing ----------------
+
+def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
+    q = query.strip()
+    if not q:
+        return {"query": "", "total_hits": 0, "results": {}}
+    like = f"%{q}%"
+    cap = min(max(limit, 1), 50)
+    with SessionLocal() as db:
+        txs = db.scalars(
+            select(Transaction).where(or_(Transaction.merchant.ilike(like), Transaction.category.ilike(like))).limit(cap)
+        ).all()
+        notes = db.scalars(
+            select(Note).where(or_(Note.title.ilike(like), Note.content.ilike(like), Note.tags.ilike(like))).limit(cap)
+        ).all()
+        tasks = db.scalars(
+            select(Task).where(or_(Task.title.ilike(like), Task.project.ilike(like), Task.notes.ilike(like))).limit(cap)
+        ).all()
+        rems = db.scalars(
+            select(Reminder).where(or_(Reminder.title.ilike(like), Reminder.notes.ilike(like))).limit(cap)
+        ).all()
+        subs = db.scalars(
+            select(Subscription).where(or_(Subscription.name.ilike(like), Subscription.category.ilike(like))).limit(cap)
+        ).all()
+        splits = db.scalars(
+            select(SplitEntry).where(or_(SplitEntry.person.ilike(like), SplitEntry.description.ilike(like))).limit(cap)
+        ).all()
+        bms = db.scalars(
+            select(Bookmark).where(or_(Bookmark.title.ilike(like), Bookmark.url.ilike(like), Bookmark.tags.ilike(like))).limit(cap)
+        ).all()
+        jobs = db.scalars(
+            select(JobApplication).where(or_(JobApplication.company.ilike(like), JobApplication.role.ilike(like), JobApplication.notes.ilike(like))).limit(cap)
+        ).all()
+        docs = db.scalars(
+            select(DocVaultItem).where(or_(DocVaultItem.title.ilike(like), DocVaultItem.doc_type.ilike(like), DocVaultItem.notes.ilike(like))).limit(cap)
+        ).all()
+        contacts = db.scalars(
+            select(Contact).where(or_(Contact.name.ilike(like), Contact.company.ilike(like), Contact.notes.ilike(like))).limit(cap)
+        ).all()
+
+    results = {
+        "transactions": [{"id": r.id, "merchant": r.merchant, "amount": str(r.amount), "category": r.category} for r in txs],
+        "notes": [{"id": r.id, "title": r.title, "tags": r.tags} for r in notes],
+        "tasks": [_task_dict(r) for r in tasks],
+        "reminders": [{"id": r.id, "title": r.title, "due_at": r.due_at.isoformat()} for r in rems],
+        "subscriptions": [_sub_dict(r) for r in subs],
+        "splits": [_split_dict(r) for r in splits],
+        "bookmarks": [_bookmark_dict(r) for r in bms],
+        "jobs": [_job_dict(r) for r in jobs],
+        "docs": [_doc_dict(r) for r in docs],
+        "contacts": [_contact_dict(r) for r in contacts],
+    }
+    non_empty = {k: v for k, v in results.items() if v}
+    total = sum(len(v) for v in non_empty.values())
+    return {"query": q, "total_hits": total, "results": non_empty}
+
+
+def unified_briefing() -> Dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    with SessionLocal() as db:
+        upcoming = db.scalars(
+            select(Reminder).where(Reminder.completed.is_(False)).order_by(Reminder.due_at.asc()).limit(10)
+        ).all()
+        month_spend = db.scalar(
+            select(func.coalesce(func.sum(Transaction.amount), 0)).where(
+                Transaction.direction == "debit", Transaction.occurred_at >= month_start
+            )
+        )
+        pinned = db.scalars(select(Note).where(Note.pinned.is_(True)).order_by(Note.updated_at.desc()).limit(5)).all()
+
+    return {
+        "generated_at": now.isoformat(),
+        "month_to_date_spending": str(month_spend or 0),
+        "currency": settings.default_currency,
+        "upcoming_reminders": [{"id": r.id, "title": r.title, "due_at": r.due_at.isoformat()} for r in upcoming],
+        "open_tasks": list_tasks(status="open")[:10],
+        "upcoming_subscriptions": list_subscriptions(within_days=7),
+        "split_summary": split_balances(),
+        "unread_bookmarks": list_bookmarks(unread_only=True)[:8],
+        "active_jobs": [j for j in list_job_applications("all") if j["status"] in ("applied", "oa", "interview", "offer")][:8],
+        "expiring_docs": list_doc_expiries(within_days=30),
+        "contacts_to_ping": list_contacts(only_overdue=True)[:8],
+        "pinned_notes": [{"id": n.id, "title": n.title} for n in pinned],
+        "habits": compute_habit_streaks(),
+        "health_summary": health_summary(days=7)["averages"],
+    }

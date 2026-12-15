@@ -27,6 +27,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.URLEncoder
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -179,16 +180,22 @@ class MainActivity : Activity() {
                     if (code in 200..299) {
                         val json = JSONObject(body)
                         lastDashboardJson = json
-                        val budgets = json.getJSONObject("budget_status").getJSONArray("budgets")
-                        val txs = json.getJSONArray("transactions")
-                        val rems = json.getJSONArray("reminders")
-                        val notes = json.getJSONArray("notes")
-                        val habits = json.getJSONArray("habits")
+                        val budgets = json.optJSONObject("budget_status")?.optJSONArray("budgets") ?: JSONArray()
+                        val txs = json.optJSONArray("transactions") ?: JSONArray()
+                        val rems = json.optJSONArray("reminders") ?: JSONArray()
+                        val notes = json.optJSONArray("notes") ?: JSONArray()
+                        val habits = json.optJSONArray("habits") ?: JSONArray()
+                        val tasks = json.optJSONArray("tasks") ?: JSONArray()
+                        val splits = json.optJSONArray("splits") ?: JSONArray()
+                        val bookmarks = json.optJSONArray("bookmarks") ?: JSONArray()
+                        val docs = json.optJSONArray("docs") ?: JSONArray()
+                        val jobs = json.optJSONArray("jobs") ?: JSONArray()
+                        val contacts = json.optJSONArray("contacts") ?: JSONArray()
 
-                        syncBanner.text = "Synced · ${budgets.length()} budget(s), ${txs.length()} tx, ${rems.length()} reminder(s), ${notes.length()} note(s), ${habits.length()} habit(s)"
+                        syncBanner.text = "Synced · ${tasks.length()} task(s), ${rems.length()} reminder(s), ${txs.length()} tx, ${bookmarks.length()} link(s), ${jobs.length()} job(s)"
                         syncBanner.background = UiTheme.roundedBox(this@MainActivity, UiTheme.cPeriwinkle, 12)
                         syncBanner.setTextColor(UiTheme.cNavy)
-                        renderStatPills(budgets.length(), txs.length(), rems.length(), notes.length(), habits.length())
+                        renderStatPills(tasks.length(), rems.length(), txs.length(), splits.length(), notes.length() + bookmarks.length(), docs.length(), jobs.length(), contacts.length(), habits.length(), budgets.length())
                         renderDashboardCards()
                     } else {
                         syncBanner.text = "Sync failed (HTTP $code). Check Settings → Token."
@@ -199,14 +206,18 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun renderStatPills(b: Int, t: Int, r: Int, n: Int, h: Int) {
+    private fun renderStatPills(
+        tasks: Int, rems: Int, txs: Int, splits: Int, brain: Int, docs: Int, jobs: Int, contacts: Int, habits: Int, budgets: Int
+    ) {
         statStrip.removeAllViews()
         val items = listOf(
-            "Budgets: $b" to "expenses",
-            "Tx: $t" to "expenses",
-            "Reminders: $r" to "reminders",
-            "Notes: $n" to "notes",
-            "Habits: $h" to "habits"
+            "Tasks: $tasks" to "tasks",
+            "Reminders: $rems" to "tasks",
+            "Tx: $txs · Budgets: $budgets" to "money",
+            "Splits: $splits" to "money",
+            "Brain: $brain · Docs: $docs" to "brain",
+            "Habits: $habits" to "health",
+            "Jobs: $jobs · CRM: $contacts" to "career"
         )
         for ((lbl, target) in items) {
             val p = UiTheme.tagChip(this, lbl, UiTheme.cPeriwinkle, UiTheme.cNavy)
@@ -261,35 +272,59 @@ class MainActivity : Activity() {
             return
         }
 
-        val budgets = data.getJSONObject("budget_status").getJSONArray("budgets")
-        val txs = data.getJSONArray("transactions")
-        val rems = data.getJSONArray("reminders")
-        val notes = data.getJSONArray("notes")
-        val habits = data.getJSONArray("habits")
+        val budgets = data.optJSONObject("budget_status")?.optJSONArray("budgets") ?: JSONArray()
+        val txs = data.optJSONArray("transactions") ?: JSONArray()
+        val rems = data.optJSONArray("reminders") ?: JSONArray()
+        val notes = data.optJSONArray("notes") ?: JSONArray()
+        val habits = data.optJSONArray("habits") ?: JSONArray()
+        val tasks = data.optJSONArray("tasks") ?: JSONArray()
+        val subs = data.optJSONArray("subscriptions") ?: JSONArray()
+        val splitSummary = data.optJSONObject("split_summary") ?: JSONObject()
+        val splits = data.optJSONArray("splits") ?: JSONArray()
+        val bookmarks = data.optJSONArray("bookmarks") ?: JSONArray()
+        val healthSummary = data.optJSONArray("health_summary") ?: JSONArray()
+        val healthLogs = data.optJSONArray("health_logs") ?: JSONArray()
+        val jobs = data.optJSONArray("jobs") ?: JSONArray()
+        val docs = data.optJSONArray("docs") ?: JSONArray()
+        val contacts = data.optJSONArray("contacts") ?: JSONArray()
+        val briefing = data.optJSONObject("briefing")
 
-        if (activeTab == "overview" || activeTab == "expenses") {
-            dashboardCardsBox.addView(buildBudgetsCard(budgets, full = activeTab == "expenses"))
-            dashboardCardsBox.addView(buildTransactionsCard(txs, limit = if (activeTab == "overview") 5 else 25))
+        if (activeTab == "overview" && briefing != null) {
+            dashboardCardsBox.addView(buildBriefingCard(briefing))
         }
-        if (activeTab == "overview" || activeTab == "reminders") {
+        if (activeTab == "overview" || activeTab == "tasks") {
+            dashboardCardsBox.addView(buildTasksCard(tasks, limit = if (activeTab == "overview") 5 else 30))
             dashboardCardsBox.addView(buildRemindersCard(rems))
         }
-        if (activeTab == "overview" || activeTab == "notes") {
+        if (activeTab == "overview" || activeTab == "money") {
+            dashboardCardsBox.addView(buildSplitsCard(splitSummary, splits, limit = if (activeTab == "overview") 4 else 25))
+            dashboardCardsBox.addView(buildSubscriptionsCard(subs, limit = if (activeTab == "overview") 4 else 25))
+            dashboardCardsBox.addView(buildBudgetsCard(budgets, full = activeTab == "money"))
+            dashboardCardsBox.addView(buildTransactionsCard(txs, limit = if (activeTab == "overview") 5 else 25))
+        }
+        if (activeTab == "overview" || activeTab == "brain") {
+            dashboardCardsBox.addView(buildBookmarksCard(bookmarks, limit = if (activeTab == "overview") 4 else 25))
+            dashboardCardsBox.addView(buildDocsCard(docs, limit = if (activeTab == "overview") 4 else 25))
             dashboardCardsBox.addView(buildNotesCard(notes, limit = if (activeTab == "overview") 4 else 25))
         }
-        if (activeTab == "overview" || activeTab == "habits") {
+        if (activeTab == "overview" || activeTab == "health") {
+            dashboardCardsBox.addView(buildHealthCard(healthSummary, healthLogs, limit = if (activeTab == "overview") 4 else 25))
             dashboardCardsBox.addView(buildHabitsCard(habits))
+        }
+        if (activeTab == "overview" || activeTab == "career") {
+            dashboardCardsBox.addView(buildJobsCard(jobs, limit = if (activeTab == "overview") 4 else 25))
+            dashboardCardsBox.addView(buildContactsCard(contacts, limit = if (activeTab == "overview") 4 else 25))
         }
         if (activeTab == "overview") {
             val dark = UiTheme.cardContainer(this, UiTheme.cDarkCard, 20)
             dark.addView(TextView(this).apply {
-                text = "Connected to Gemini"
+                text = "Connected to Gemini · 36 Tools"
                 typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
                 textSize = 24f
                 setTextColor(UiTheme.cIce)
             })
             dark.addView(TextView(this).apply {
-                text = "SMS notifications, scheduled reminders, and MCP tools stay in sync with your PostgreSQL gateway."
+                text = "SMS expenses, FCM alarms, Share Sheet links, tasks, splits, health, jobs & CRM synced live."
                 textSize = 13.5f
                 setTextColor(UiTheme.cStone)
                 setPadding(0, UiTheme.dp(this@MainActivity, 6), 0, UiTheme.dp(this@MainActivity, 6))
@@ -681,6 +716,610 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun buildBriefingCard(briefing: JSONObject): LinearLayout {
+        val card = UiTheme.cardContainer(this, UiTheme.cPeriwinkle, 18)
+        card.addView(TextView(this).apply {
+            text = "DAILY BRIEFING"
+            typeface = Typeface.MONOSPACE
+            textSize = 10.5f
+            setTextColor(UiTheme.cNavy)
+            letterSpacing = 0.14f
+        })
+        val tasks = briefing.optJSONArray("open_tasks")?.length() ?: 0
+        val docs = briefing.optJSONArray("expiring_docs")?.length() ?: 0
+        val crm = briefing.optJSONArray("contacts_to_ping")?.length() ?: 0
+        val mtd = briefing.optString("month_to_date_spending", "0")
+        val line = "MTD ₹$mtd · $tasks open task(s) · $docs expiring doc(s) · $crm CRM ping(s)"
+        card.addView(TextView(this).apply {
+            text = line
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            textSize = 18f
+            setTextColor(UiTheme.cNavy)
+            setPadding(0, UiTheme.dp(this@MainActivity, 4), 0, 0)
+        })
+        return card
+    }
+
+    private fun buildTasksCard(tasks: JSONArray, limit: Int): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "Tasks & Projects", "P0–P3 action queue", "+ Task") { showTaskDialog() }
+        if (tasks.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No open tasks yet."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(tasks.length(), limit)) {
+            val t = tasks.getJSONObject(i)
+            val id = t.getInt("id")
+            val row = UiTheme.itemRow(this)
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            left.addView(TextView(this).apply {
+                text = "[${t.optString("priority", "P2")}] ${t.getString("title")}"
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            left.addView(TextView(this).apply {
+                text = "${t.optString("project", "General")} · ${t.optString("status", "todo")}"
+                textSize = 12f
+                setTextColor(UiTheme.cMuted)
+            })
+            line.addView(left)
+            if (t.optString("status") != "done") {
+                line.addView(UiTheme.compactPill(this, "Done", UiTheme.cGood, UiTheme.cCanvas) {
+                    postDeviceJson("/v1/device/tasks/$id/status", JSONObject().put("status", "done"), method = "PATCH") {
+                        Toast.makeText(this, "Task completed", Toast.LENGTH_SHORT).show()
+                    }
+                })
+            }
+            row.addView(line)
+            card.addView(row)
+        }
+        return card
+    }
+
+    private fun buildSplitsCard(summary: JSONObject, splits: JSONArray, limit: Int): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        val owed = summary.optString("total_owed_to_me", "0")
+        val iOwe = summary.optString("total_i_owe", "0")
+        buildSectionHeader(card, "IOUs & Splits", "Owed ₹$owed · You owe ₹$iOwe", "+ Split") { showSplitDialog() }
+        if (splits.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No open splits."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(splits.length(), limit)) {
+            val s = splits.getJSONObject(i)
+            val id = s.getInt("id")
+            val row = UiTheme.itemRow(this)
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val dir = s.optString("direction", "owed_to_me")
+            val label = if (dir == "owed_to_me") "${s.getString("person")} owes ₹${s.getString("amount")}" else "You owe ${s.getString("person")} ₹${s.getString("amount")}"
+            left.addView(TextView(this).apply {
+                text = label
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(if (dir == "owed_to_me") UiTheme.cGood else UiTheme.cOrange)
+            })
+            left.addView(TextView(this).apply {
+                text = s.optString("description", "").ifBlank { "Shared split" }
+                textSize = 12f
+                setTextColor(UiTheme.cMuted)
+            })
+            line.addView(left)
+            if (!s.optBoolean("settled", false)) {
+                line.addView(UiTheme.compactPill(this, "Settle", UiTheme.cNavy, UiTheme.cCanvas) {
+                    postDeviceJson("/v1/device/splits/settle", JSONObject().put("split_id", id)) {
+                        Toast.makeText(this, "Split settled", Toast.LENGTH_SHORT).show()
+                    }
+                })
+            }
+            row.addView(line)
+            card.addView(row)
+        }
+        return card
+    }
+
+    private fun buildSubscriptionsCard(subs: JSONArray, limit: Int): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "Subscriptions & Bills", "Recurring commitments", "+ Sub") { showSubscriptionDialog() }
+        if (subs.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No subscriptions tracked yet."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(subs.length(), limit)) {
+            val s = subs.getJSONObject(i)
+            val row = UiTheme.itemRow(this)
+            row.addView(TextView(this).apply {
+                text = "${s.getString("name")} · ₹${s.getString("amount")} / ${s.optString("cadence", "monthly")}"
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            row.addView(TextView(this).apply {
+                text = "Next due: ${s.optString("next_due_date", "")}"
+                textSize = 12f
+                setTextColor(UiTheme.cMuted)
+            })
+            card.addView(row)
+        }
+        return card
+    }
+
+    private fun buildBookmarksCard(bookmarks: JSONArray, limit: Int): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "Reading List & Links", "Share any URL here", "+ Link") { showBookmarkDialog() }
+        if (bookmarks.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No saved links yet. Use Android Share → PersonalOS."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(bookmarks.length(), limit)) {
+            val b = bookmarks.getJSONObject(i)
+            val id = b.getInt("id")
+            val row = UiTheme.itemRow(this)
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            left.addView(TextView(this).apply {
+                text = b.getString("title")
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            left.addView(TextView(this).apply {
+                text = b.getString("url")
+                textSize = 11.5f
+                setTextColor(UiTheme.cMuted)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            line.addView(left)
+            if (!b.optBoolean("read", false)) {
+                line.addView(UiTheme.compactPill(this, "Read", UiTheme.cCharcoal, UiTheme.cCanvas) {
+                    postDeviceJson("/v1/device/bookmarks/$id/read", JSONObject(), method = "PATCH") {
+                        Toast.makeText(this, "Marked read", Toast.LENGTH_SHORT).show()
+                    }
+                })
+            }
+            row.addView(line)
+            card.addView(row)
+        }
+        return card
+    }
+
+    private fun buildDocsCard(docs: JSONArray, limit: Int): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "Document Expiry Vault", "IDs, policies & tax deadlines", "+ Doc") { showDocDialog() }
+        if (docs.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No document expiries tracked yet."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(docs.length(), limit)) {
+            val d = docs.getJSONObject(i)
+            val row = UiTheme.itemRow(this)
+            row.addView(TextView(this).apply {
+                text = "${d.getString("title")} (${d.optString("doc_type", "id")})"
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            val daysText = if (!d.isNull("days_left")) {
+                val days = d.optInt("days_left", 0)
+                "Expires ${d.optString("expiry_date", "")} · $days day(s) left" to (days <= 30)
+            } else {
+                "No expiry date" to false
+            }
+            row.addView(TextView(this).apply {
+                text = daysText.first
+                textSize = 12f
+                setTextColor(if (daysText.second) UiTheme.cOrange else UiTheme.cMuted)
+            })
+            card.addView(row)
+        }
+        return card
+    }
+
+    private fun buildHealthCard(summary: JSONArray, logs: JSONArray, limit: Int): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "Health & Fitness", "14-day averages & recent logs", "+ Log") { showHealthDialog() }
+        if (summary.length() > 0) {
+            val avgParts = mutableListOf<String>()
+            for (i in 0 until minOf(summary.length(), 4)) {
+                val a = summary.optJSONObject(i) ?: continue
+                avgParts.add("${a.optString("metric")}: ${a.opt("average")} ${a.optString("unit", "")}".trim())
+            }
+            if (avgParts.isNotEmpty()) {
+                card.addView(TextView(this).apply {
+                    text = "14d avg · ${avgParts.joinToString(" · ")}"
+                    typeface = Typeface.MONOSPACE
+                    textSize = 11.5f
+                    setTextColor(UiTheme.cNavy)
+                    setPadding(0, UiTheme.dp(this@MainActivity, 8), 0, UiTheme.dp(this@MainActivity, 2))
+                })
+            }
+        }
+        if (logs.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No health logs recorded yet."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(logs.length(), limit)) {
+            val l = logs.getJSONObject(i)
+            val row = UiTheme.itemRow(this)
+            row.addView(TextView(this).apply {
+                text = "${l.getString("metric")}: ${l.opt("value") ?: ""} ${l.optString("unit", "")}".trim()
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            row.addView(TextView(this).apply {
+                text = "${l.optString("log_date", "")} ${l.optString("notes", "")}".trim()
+                textSize = 12f
+                setTextColor(UiTheme.cMuted)
+            })
+            card.addView(row)
+        }
+        return card
+    }
+
+    private fun buildJobsCard(jobs: JSONArray, limit: Int): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "Career Pipeline", "Applications & interviews", "+ Job") { showJobDialog() }
+        if (jobs.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No job applications tracked yet."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(jobs.length(), limit)) {
+            val j = jobs.getJSONObject(i)
+            val row = UiTheme.itemRow(this)
+            row.addView(TextView(this).apply {
+                text = "${j.getString("company")} — ${j.getString("role")}"
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            val followUp = j.optString("follow_up_date", "").let { if (it == "null") "" else it }
+            val meta = if (followUp.isNotBlank()) "Stage: ${j.optString("status", "applied")} · Follow up $followUp" else "Stage: ${j.optString("status", "applied")}"
+            row.addView(TextView(this).apply {
+                text = meta
+                textSize = 12f
+                setTextColor(UiTheme.cNavy)
+            })
+            card.addView(row)
+        }
+        return card
+    }
+
+    private fun buildContactsCard(contacts: JSONArray, limit: Int): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "Personal CRM", "People & catch-up cadence", "+ Person") { showContactDialog() }
+        if (contacts.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No contacts saved yet."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(contacts.length(), limit)) {
+            val c = contacts.getJSONObject(i)
+            val row = UiTheme.itemRow(this)
+            row.addView(TextView(this).apply {
+                text = "${c.getString("name")} (${c.optString("relationship", "peer")})"
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            row.addView(TextView(this).apply {
+                text = "${c.optString("company", "")} · ping every ${c.optInt("cadence_days", 30)}d".trimStart(' ', '·')
+                textSize = 12f
+                setTextColor(if (c.optBoolean("overdue", false)) UiTheme.cOrange else UiTheme.cMuted)
+            })
+            card.addView(row)
+        }
+        return card
+    }
+
+    private fun showTaskDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val tIn = UiTheme.inputField(this, "Task title")
+        val pIn = UiTheme.inputField(this, "Project (e.g. Career)", "General")
+        val priIn = UiTheme.inputField(this, "Priority P0..P3", "P2")
+        box.addView(tIn); box.addView(pIn); box.addView(priIn)
+        showStyledDialog("New Task", box) {
+            val body = JSONObject()
+                .put("title", tIn.text.toString().ifBlank { "Task" })
+                .put("project", pIn.text.toString().ifBlank { "General" })
+                .put("priority", priIn.text.toString().ifBlank { "P2" })
+            postDeviceJson("/v1/device/tasks", body) {
+                Toast.makeText(this, "Task added", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showSplitDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val who = UiTheme.inputField(this, "Person name")
+        val amt = UiTheme.inputField(this, "Amount (e.g. 500)").apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        val dir = UiTheme.inputField(this, "Direction (owed_to_me or i_owe)", "owed_to_me")
+        val desc = UiTheme.inputField(this, "Reason (e.g. Dinner)")
+        box.addView(who); box.addView(amt); box.addView(dir); box.addView(desc)
+        showStyledDialog("Add Split / IOU", box) {
+            val v = amt.text.toString().toDoubleOrNull() ?: return@showStyledDialog
+            val body = JSONObject()
+                .put("person", who.text.toString().ifBlank { "Friend" })
+                .put("amount", v)
+                .put("direction", dir.text.toString().ifBlank { "owed_to_me" })
+                .put("description", desc.text.toString())
+            postDeviceJson("/v1/device/splits", body) {
+                Toast.makeText(this, "Split saved", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showSubscriptionDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val name = UiTheme.inputField(this, "Service name (e.g. Netflix)")
+        val amt = UiTheme.inputField(this, "Amount (e.g. 649)").apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        val cadence = UiTheme.inputField(this, "Cadence (monthly/yearly)", "monthly")
+        val due = UiTheme.inputField(this, "Next due YYYY-MM-DD", java.time.LocalDate.now().plusMonths(1).toString())
+        box.addView(name); box.addView(amt); box.addView(cadence); box.addView(due)
+        showStyledDialog("Add Subscription", box) {
+            val v = amt.text.toString().toDoubleOrNull() ?: return@showStyledDialog
+            val body = JSONObject()
+                .put("name", name.text.toString().ifBlank { "Subscription" })
+                .put("amount", v)
+                .put("cadence", cadence.text.toString().ifBlank { "monthly" })
+                .put("next_due_date", due.text.toString())
+            postDeviceJson("/v1/device/subscriptions", body) {
+                Toast.makeText(this, "Subscription saved", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showBookmarkDialog(prefillUrl: String = "", prefillTitle: String = "") {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val tIn = UiTheme.inputField(this, "Title", prefillTitle)
+        val uIn = UiTheme.inputField(this, "URL (https://...)", prefillUrl)
+        val tagsIn = UiTheme.inputField(this, "Tags (comma-separated)")
+        box.addView(tIn); box.addView(uIn); box.addView(tagsIn)
+        showStyledDialog("Save Bookmark", box) {
+            val body = JSONObject()
+                .put("title", tIn.text.toString().ifBlank { uIn.text.toString().take(80).ifBlank { "Saved Link" } })
+                .put("url", uIn.text.toString())
+                .put("tags", tagsIn.text.toString())
+            postDeviceJson("/v1/device/bookmarks", body) {
+                Toast.makeText(this, "Bookmark saved", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showDocDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val tIn = UiTheme.inputField(this, "Document title (e.g. Passport)")
+        val typeIn = UiTheme.inputField(this, "Type (id/insurance/tax/warranty)", "id")
+        val expIn = UiTheme.inputField(this, "Expiry YYYY-MM-DD", java.time.LocalDate.now().plusYears(1).toString())
+        box.addView(tIn); box.addView(typeIn); box.addView(expIn)
+        showStyledDialog("Add Expiry Item", box) {
+            val body = JSONObject()
+                .put("title", tIn.text.toString().ifBlank { "Document" })
+                .put("doc_type", typeIn.text.toString().ifBlank { "id" })
+                .put("expiry_date", expIn.text.toString())
+            postDeviceJson("/v1/device/docs-vault", body) {
+                Toast.makeText(this, "Expiry saved", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showHealthDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val mIn = UiTheme.inputField(this, "Metric (sleep_hrs, steps, workout, weight_kg)", "sleep_hrs")
+        val vIn = UiTheme.inputField(this, "Value (e.g. 7.5)").apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        val nIn = UiTheme.inputField(this, "Notes (optional)")
+        box.addView(mIn); box.addView(vIn); box.addView(nIn)
+        showStyledDialog("Log Health Metric", box) {
+            val v = vIn.text.toString().toDoubleOrNull() ?: return@showStyledDialog
+            val body = JSONObject()
+                .put("metric", mIn.text.toString().ifBlank { "sleep_hrs" })
+                .put("value", v)
+                .put("notes", nIn.text.toString())
+            postDeviceJson("/v1/device/health/logs", body) {
+                Toast.makeText(this, "Health log saved", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showJobDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val cIn = UiTheme.inputField(this, "Company")
+        val rIn = UiTheme.inputField(this, "Role")
+        val sIn = UiTheme.inputField(this, "Status (saved/applied/oa/interview/offer/rejected)", "applied")
+        val uIn = UiTheme.inputField(this, "Posting URL (optional)")
+        box.addView(cIn); box.addView(rIn); box.addView(sIn); box.addView(uIn)
+        showStyledDialog("Track Job Application", box) {
+            val body = JSONObject()
+                .put("company", cIn.text.toString().ifBlank { "Company" })
+                .put("role", rIn.text.toString().ifBlank { "Software Engineer" })
+                .put("status", sIn.text.toString().ifBlank { "applied" })
+                .put("url", uIn.text.toString())
+            postDeviceJson("/v1/device/jobs", body) {
+                Toast.makeText(this, "Job saved", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showContactDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val nIn = UiTheme.inputField(this, "Name")
+        val rIn = UiTheme.inputField(this, "Relationship (friend/mentor/recruiter)", "peer")
+        val cIn = UiTheme.inputField(this, "Company / context")
+        box.addView(nIn); box.addView(rIn); box.addView(cIn)
+        showStyledDialog("Add Contact", box) {
+            val body = JSONObject()
+                .put("name", nIn.text.toString().ifBlank { "Contact" })
+                .put("relationship", rIn.text.toString().ifBlank { "peer" })
+                .put("company", cIn.text.toString())
+            postDeviceJson("/v1/device/contacts", body) {
+                Toast.makeText(this, "Contact saved", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showSearchDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val qIn = UiTheme.inputField(this, "Search transactions, tasks, notes, jobs, contacts...")
+        val out = TextView(this).apply {
+            textSize = 12.5f
+            setTextColor(UiTheme.cCharcoal)
+            setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+        }
+        box.addView(qIn)
+        box.addView(out)
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Search Everything")
+            .setView(box)
+            .setPositiveButton("Search", null)
+            .setNegativeButton("Close", null)
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val q = qIn.text.toString().trim()
+                if (q.isBlank()) return@setOnClickListener
+                val base = Config.url(this)
+                val tok = Config.token(this)
+                if (!base.startsWith("https://") || tok.isBlank()) {
+                    out.text = "Configure URL and token in Settings first."
+                    return@setOnClickListener
+                }
+                out.text = "Searching..."
+                val req = Request.Builder()
+                    .url("$base/v1/device/search?q=${URLEncoder.encode(q, "UTF-8")}")
+                    .header("Authorization", "Bearer $tok")
+                    .get().build()
+                client.newCall(req).enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        runOnUiThread { out.text = "Error: ${e.message}" }
+                    }
+                    override fun onResponse(call: Call, response: Response) {
+                        val b = response.body?.string().orEmpty()
+                        val ok = response.isSuccessful
+                        response.close()
+                        runOnUiThread {
+                            if (!ok) {
+                                out.text = "HTTP ${response.code}"
+                            } else {
+                                val j = JSONObject(b)
+                                val resObj = j.optJSONObject("results") ?: j
+                                val summary = listOf("transactions", "tasks", "reminders", "notes", "bookmarks", "jobs", "docs", "contacts")
+                                    .mapNotNull { k ->
+                                        val arr = resObj.optJSONArray(k)
+                                        if (arr != null && arr.length() > 0) "$k: ${arr.length()}" else null
+                                    }
+                                out.text = if (summary.isEmpty()) "No matches found." else summary.joinToString(" · ")
+                            }
+                        }
+                    }
+                })
+            }
+        }
+        dlg.show()
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("text/plain") != true) return
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        val sharedTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+        if (sharedText.isBlank()) return
+        intent.action = null
+        val urlRegex = Regex("https?://\\S+")
+        val foundUrl = urlRegex.find(sharedText)?.value
+        val kindChoices = arrayOf(
+            if (foundUrl != null) "Save as Bookmark" else "Save as Note",
+            "Save as Task (P2)",
+            "Save as Note"
+        ).distinct().toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Quick Capture: ${sharedText.take(48)}")
+            .setItems(kindChoices) { _, idx ->
+                val choice = kindChoices[idx]
+                when {
+                    choice.contains("Bookmark") && foundUrl != null -> {
+                        val title = sharedTitle.ifBlank { sharedText.replace(foundUrl, "").trim().ifBlank { foundUrl.take(80) } }
+                        postDeviceJson("/v1/device/bookmarks", JSONObject().put("title", title).put("url", foundUrl).put("tags", "shared")) {
+                            Toast.makeText(this, "Bookmark captured", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    choice.contains("Task") -> {
+                        postDeviceJson("/v1/device/tasks", JSONObject().put("title", sharedTitle.ifBlank { sharedText.take(180) }).put("project", "Inbox").put("priority", "P2")) {
+                            Toast.makeText(this, "Task captured", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    else -> {
+                        postDeviceJson("/v1/device/notes", JSONObject().put("title", sharedTitle.ifBlank { "Shared Snippet" }).put("content", sharedText).put("tags", "shared")) {
+                            Toast.makeText(this, "Note captured", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Dismiss", null)
+            .show()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
         if (::notifPill.isInitialized) refreshSettingsLabels()
@@ -760,20 +1399,28 @@ class MainActivity : Activity() {
                 rightMargin = UiTheme.dp(this@MainActivity, 6)
             }
         }
+        val searchBtn = UiTheme.compactPill(this, "⌕", UiTheme.cStone, UiTheme.cCharcoal) {
+            showSearchDialog()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                rightMargin = UiTheme.dp(this@MainActivity, 6)
+            }
+        }
         val refreshBtn = UiTheme.compactPill(this, "↻", UiTheme.cPeriwinkle, UiTheme.cNavy) {
             if (activePage == "home") loadDashboard() else refreshSettingsLabels()
         }
         topBar.addView(navHomeBtn)
         topBar.addView(navSettingsBtn)
+        topBar.addView(searchBtn)
         topBar.addView(refreshBtn)
         root.addView(topBar)
 
         // ==================== HOME VIEW (DEFAULT) ====================
         homeView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         homeView.addView(TextView(this).apply {
-            text = "Money, memory, and daily momentum."
+            text = "Money, tasks, second brain, health, career & CRM."
             typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-            textSize = 26f
+            textSize = 24f
             setTextColor(UiTheme.cNavy)
             setPadding(0, UiTheme.dp(this@MainActivity, 14), 0, UiTheme.dp(this@MainActivity, 8))
         })
@@ -783,10 +1430,11 @@ class MainActivity : Activity() {
         val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val tabs = listOf(
             "overview" to "Overview",
-            "expenses" to "Expenses & Budgets",
-            "reminders" to "Reminders",
-            "notes" to "Second Brain",
-            "habits" to "Habits"
+            "tasks" to "Tasks",
+            "money" to "Money & Splits",
+            "brain" to "Brain & Vault",
+            "health" to "Health & Habits",
+            "career" to "Career & CRM"
         )
         for ((key, label) in tabs) {
             val isSel = key == "overview"
@@ -1145,5 +1793,6 @@ class MainActivity : Activity() {
         refreshSettingsLabels()
         bootstrapPushAndReminders()
         loadDashboard()
+        handleShareIntent(intent)
     }
 }
