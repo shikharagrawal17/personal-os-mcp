@@ -34,7 +34,12 @@ class Settings(BaseSettings):
             "MCP_BEARER_TOKEN": (self.mcp_bearer_token, "dev-mcp-token"),
             "OAUTH_ADMIN_PASSCODE": (self.oauth_admin_passcode, "dev-admin-passcode"),
         }
-        return [name for name, (value, default) in defaults.items() if not value.strip() or value == default]
+        placeholders = ("replace-with", "change-me")
+        return [
+            name
+            for name, (value, default) in defaults.items()
+            if not value.strip() or value == default or value.strip().lower().startswith(placeholders)
+        ]
 
 
 settings = Settings()

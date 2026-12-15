@@ -31,6 +31,7 @@ def test_debit_sms_mentioning_credit_is_debit():
 
 def test_insecure_defaults_detected():
     assert "API_BEARER_TOKEN" in Settings(api_bearer_token="dev-api-token").insecure_defaults()
+    assert "API_BEARER_TOKEN" in Settings(api_bearer_token="replace-with-random-secret-one").insecure_defaults()
     strong = Settings(
         api_bearer_token="a" * 32, device_bearer_token="b" * 32,
         mcp_bearer_token="c" * 32, oauth_admin_passcode="d" * 16,
