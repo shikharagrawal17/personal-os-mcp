@@ -383,3 +383,10 @@ def test_whatsapp_mute_unmute_non_ascii_chat(client):
     assert "élodie" in services.muted_whatsapp_chats()
     client.post("/v1/whatsapp/mute", headers=API_HDR, json={"chat": "ÉLODIE", "muted": False})
     assert "élodie" not in services.muted_whatsapp_chats()
+
+
+def test_list_tasks_mixes_dated_and_undated_tasks():
+    services.create_task(title="Undated P3", priority="P3")
+    services.create_task(title="Dated P3", priority="P3", due_at="2030-01-01T09:00:00+05:30")
+    titles = [x["title"] for x in services.list_tasks(priority="P3")]
+    assert titles.index("Dated P3") < titles.index("Undated P3")

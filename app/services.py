@@ -357,7 +357,7 @@ def list_tasks(status: str = "open", project: str = "", priority: str = "") -> L
         if priority.strip():
             stmt = stmt.where(func.upper(Task.priority) == priority.strip().upper())
         rows = db.scalars(stmt.order_by(Task.created_at.desc()).limit(150)).all()
-        rows_sorted = sorted(rows, key=lambda r: (PRIORITY_ORDER.get(r.priority, 2), r.due_at or datetime.max.replace(tzinfo=timezone.utc), -r.id))
+        rows_sorted = sorted(rows, key=lambda r: (PRIORITY_ORDER.get(r.priority, 2), r.due_at.replace(tzinfo=None) if r.due_at else datetime.max, -r.id))
         return [_task_dict(r) for r in rows_sorted]
 
 
