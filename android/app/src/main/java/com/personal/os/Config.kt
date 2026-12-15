@@ -108,4 +108,18 @@ object Config {
             .putStringSet("fired_reminder_keys", next)
             .apply()
     }
+
+    @Synchronized
+    fun checkAndMarkIngestSeen(c: Context, key: String): Boolean {
+        val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString("seen_ingest_keys_v1", "") ?: ""
+        val list = if (raw.isEmpty()) ArrayList() else raw.split("|").filterTo(ArrayList()) { it.isNotEmpty() }
+        if (key in list) return true
+        list.add(key)
+        if (list.size > 400) {
+            list.subList(0, list.size - 350).clear()
+        }
+        prefs.edit().putString("seen_ingest_keys_v1", list.joinToString("|")).apply()
+        return false
+    }
 }

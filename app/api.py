@@ -194,8 +194,20 @@ def ingest(payload: NotificationIn):
     with SessionLocal() as db:
         if parsed["reference"] and db.scalar(select(Transaction).where(Transaction.reference == parsed["reference"])):
             return {"accepted": False, "reason": "duplicate"}
+        when = payload.posted_at if payload.posted_at.tzinfo else payload.posted_at.replace(tzinfo=timezone.utc)
         raw_text = None if settings.redact_raw_notifications else (payload.title + " " + payload.text)[:1500]
-        row = Transaction(**parsed, occurred_at=payload.posted_at, raw_notification=raw_text)
+        dup_tx = db.scalar(
+            select(Transaction).where(
+                Transaction.amount == parsed["amount"],
+                Transaction.direction == parsed["direction"],
+                Transaction.merchant == parsed["merchant"],
+                Transaction.occurred_at >= when - timedelta(minutes=10),
+                Transaction.occurred_at <= when + timedelta(minutes=10),
+            )
+        )
+        if dup_tx:
+            return {"accepted": False, "reason": "duplicate"}
+        row = Transaction(**parsed, occurred_at=when, raw_notification=raw_text)
         db.add(row)
         db.commit()
         db.refresh(row)
@@ -571,6 +583,11 @@ def import_whatsapp_api(p: WhatsAppImportIn):
     return services.import_whatsapp_export(chat_name=p.chat_name, export_text=p.export_text)
 
 
+@router.post("/v1/whatsapp/dedup", dependencies=[Depends(require_api)])
+def dedup_whatsapp_api():
+    return services.deduplicate_whatsapp_messages()
+
+
 @router.get("/v1/search", dependencies=[Depends(require_api)])
 def search_api(q: str = "", limit: int = 25):
     return services.search_everything(q, limit=limit)
@@ -761,6 +778,11 @@ def device_whatsapp(limit: int = 30, chat: str = "", unread_only: bool = False):
 @router.patch("/v1/device/whatsapp/read", dependencies=[Depends(require_device)])
 def device_whatsapp_read(p: WhatsAppReadIn):
     return services.mark_whatsapp_read(message_id=p.message_id, chat=p.chat)
+
+
+@router.post("/v1/device/whatsapp/dedup", dependencies=[Depends(require_device)])
+def device_whatsapp_dedup():
+    return services.deduplicate_whatsapp_messages()
 
 
 @asynccontextmanager

@@ -261,9 +261,71 @@ def test_whatsapp_ingest_crm_export_and_read(client):
     assert imp.status_code == 200
     assert imp.json()["imported"] == 2
 
+    # Duplicate unread WhatsApp re-post hours later with a new event_id is ignored
+    wa_repost = client.post(
+        "/v1/ingest/notification",
+        headers=DEV_HDR,
+        json={
+            "package_name": "com.whatsapp",
+            "title": "Meera",
+            "text": "Hey Shikhar, let us catch up this Friday at 5pm!",
+            "posted_at": f"{date.today().isoformat()}T14:30:00Z",
+            "event_id": "wa-evt-1-repost",
+        },
+    )
+    assert wa_repost.status_code == 200
+    assert wa_repost.json()["accepted"] is False
+    assert wa_repost.json()["reason"] == "duplicate"
+
+    # Stacked unread lines containing an already-seen line only store the new line
+    wa_stacked = client.post(
+        "/v1/ingest/notification",
+        headers=DEV_HDR,
+        json={
+            "package_name": "com.whatsapp",
+            "title": "Meera",
+            "text": "Hey Shikhar, let us catch up this Friday at 5pm!\nPing me when free",
+            "posted_at": f"{date.today().isoformat()}T14:35:00Z",
+            "event_id": "wa-evt-1-stacked",
+        },
+    )
+    assert wa_stacked.status_code == 200
+    assert wa_stacked.json()["accepted"] is True
+
+    # Bank SMS without reference ID deduplicates on re-post
+    sms1 = client.post(
+        "/v1/ingest/notification",
+        headers=DEV_HDR,
+        json={
+            "package_name": "com.google.android.apps.messaging",
+            "title": "HDFC Bank",
+            "text": "Rs. 420.00 debited at Blue Tokai",
+            "posted_at": f"{date.today().isoformat()}T12:00:00Z",
+            "event_id": "sms-noref-1",
+        },
+    )
+    sms2 = client.post(
+        "/v1/ingest/notification",
+        headers=DEV_HDR,
+        json={
+            "package_name": "com.google.android.apps.messaging",
+            "title": "HDFC Bank",
+            "text": "Rs. 420.00 debited at Blue Tokai",
+            "posted_at": f"{date.today().isoformat()}T12:03:00Z",
+            "event_id": "sms-noref-2",
+        },
+    )
+    assert sms1.json()["accepted"] is True
+    assert sms2.json()["accepted"] is False
+
+    # Dedup endpoint works cleanly
+    dedup = client.post("/v1/whatsapp/dedup", headers=API_HDR)
+    assert dedup.status_code == 200
+    assert "remaining" in dedup.json()
+
     # Query, dashboard, and mark read
     wa_list = client.get("/v1/whatsapp?q=Friday", headers=API_HDR).json()
-    assert len(wa_list) >= 1
+    assert len(wa_list) == 1
     assert "whatsapp" in client.get("/v1/device/dashboard", headers=DEV_HDR).json()
     assert len(client.get("/v1/device/whatsapp?unread_only=true", headers=DEV_HDR).json()) >= 2
     read_res = client.patch("/v1/device/whatsapp/read", headers=DEV_HDR, json={"chat": "Flatmates"}).json()
@@ -275,9 +337,15 @@ def test_mcp_tools_all_39_registered_and_working():
     if _REGISTERED_TOOLS:
         assert len(_REGISTERED_TOOLS) == 39
 
+    # Verify list-returning MCP tools wrap results in dicts (not bare lists) for Gemini MCP compatibility
+    tx_res = mcp_server.get_transactions(limit=20)
+    assert isinstance(tx_res, dict) and tx_res["count"] >= 1
+    assert any(x["merchant"] == "Blue Tokai" for x in tx_res["transactions"])
+
     t = mcp_server.add_task("Prepare system design", project="Interviews", priority="P1")
     assert t["id"] > 0
-    assert len(mcp_server.list_tasks(status="open", priority="P1")) >= 1
+    tasks_res = mcp_server.list_tasks(status="open", priority="P1")
+    assert isinstance(tasks_res, dict) and tasks_res["count"] >= 1
 
     sp = mcp_server.add_split("Rohan", 450.0, direction="i_owe", description="Cab split")
     assert sp["id"] > 0
@@ -285,12 +353,14 @@ def test_mcp_tools_all_39_registered_and_working():
 
     bm = mcp_server.save_bookmark("FastAPI Docs", "https://fastapi.tiangolo.com", tags="python,api")
     assert bm["id"] > 0
-    assert len(mcp_server.list_bookmarks(query="FastAPI")) >= 1
+    bm_res = mcp_server.list_bookmarks(query="FastAPI")
+    assert isinstance(bm_res, dict) and bm_res["count"] >= 1
 
     hb = mcp_server.log_habit("Deep Work", count=1, target_per_day=2, unit="blocks")
     assert hb["habit"] == "Deep Work"
     assert hb["count"] >= 1
-    assert len(mcp_server.habit_streaks()) >= 1
+    hab_res = mcp_server.habit_streaks()
+    assert isinstance(hab_res, dict) and hab_res["count"] >= 1
 
     hl = mcp_server.log_health("steps", 9200)
     assert hl["id"] > 0
@@ -298,10 +368,15 @@ def test_mcp_tools_all_39_registered_and_working():
 
     res = mcp_server.search_everything("FastAPI")
     assert len(res["results"]["bookmarks"]) >= 1
+    tx_search = mcp_server.search_everything("Blue Tokai")
+    assert tx_search["results"]["transactions"][0]["direction"] == "debit"
+    assert tx_search["results"]["transactions"][0]["occurred_at"]
+
     wa_hits = mcp_server.search_whatsapp("Friday")
-    assert len(wa_hits) >= 1
-    assert len(mcp_server.list_whatsapp_messages(limit=10)) >= 1
-    assert mcp_server.mark_whatsapp_read(message_id=wa_hits[0]["id"])["updated"] is True
+    assert isinstance(wa_hits, dict) and wa_hits["count"] >= 1
+    wa_all = mcp_server.list_whatsapp_messages(limit=10)
+    assert isinstance(wa_all, dict) and wa_all["count"] >= 1
+    assert mcp_server.mark_whatsapp_read(message_id=wa_hits["messages"][0]["id"])["updated"] is True
     brief = mcp_server.daily_briefing()
     assert "generated_at" in brief
     assert "unread_whatsapp" in brief

@@ -540,6 +540,15 @@
     /* Uniform Forms */
     .form-grid { display: grid; gap: 9px; }
     .form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .field-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .field-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding-left: 2px;
+    }
 
     .field {
       width: 100%;
@@ -679,6 +688,10 @@
       .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .kpi-tile { padding: 10px 11px; }
       .kpi-label { font-size: 9.5px; letter-spacing: 0.06em; }
+      .topbar-right { flex-wrap: nowrap; gap: 6px; }
+      .status-chip { padding: 5px 9px; font-size: 11px; }
+      .topbar-right .btn-pill.sm { padding: 0 10px; font-size: 11.5px; height: 30px; }
+      .tabs-scroll { -webkit-mask-image: linear-gradient(to right, #000 92%, transparent 100%); mask-image: linear-gradient(to right, #000 92%, transparent 100%); }
     }
   </style>
 </head>
@@ -721,12 +734,13 @@
 
       <div class="dock">
         <form class="dock-group" onsubmit="event.preventDefault(); saveToken();">
+          <input type="text" autocomplete="username" value="shikhar-personalos" hidden readonly aria-hidden="true"/>
           <input id="api-token" class="mono" type="password" autocomplete="current-password" placeholder="Paste API_BEARER_TOKEN"/>
           <button type="submit" class="btn-pill">Connect ↗</button>
-          <button type="button" class="btn-pill stone" onclick="loadAll()">Refresh</button>
+          <button type="button" class="btn-pill stone" onclick="loadAll(true)">Refresh</button>
         </form>
         <div class="dock-group">
-          <input id="global-q" placeholder="Search everything (tx, tasks, notes, WA, jobs...)" onkeydown="if(event.key==='Enter') runGlobalSearch()"/>
+          <input id="global-q" placeholder="Search everything..." onkeydown="if(event.key==='Enter') runGlobalSearch()"/>
           <button class="btn-pill dark" onclick="runGlobalSearch()">Search</button>
         </div>
       </div>
@@ -991,12 +1005,24 @@
           <div class="card-header"><div><h3 class="card-title">Daily Habits</h3><p class="card-desc">Targets &amp; consecutive streaks</p></div></div>
           <div class="form-grid">
             <div class="form-row">
-              <input id="hab-name" class="field" placeholder="Habit (e.g. Reading, Water)"/>
-              <input id="hab-count" class="field" type="number" value="1" placeholder="Count"/>
+              <div class="field-wrap">
+                <label class="field-label" for="hab-name">Habit</label>
+                <input id="hab-name" class="field" placeholder="e.g. Reading, Water"/>
+              </div>
+              <div class="field-wrap">
+                <label class="field-label" for="hab-count">Log Count</label>
+                <input id="hab-count" class="field" type="number" value="1" placeholder="Count"/>
+              </div>
             </div>
             <div class="form-row">
-              <input id="hab-target" class="field" type="number" value="1" placeholder="Daily target"/>
-              <input id="hab-unit" class="field" value="times" placeholder="Unit"/>
+              <div class="field-wrap">
+                <label class="field-label" for="hab-target">Daily Target</label>
+                <input id="hab-target" class="field" type="number" value="1" placeholder="Daily target"/>
+              </div>
+              <div class="field-wrap">
+                <label class="field-label" for="hab-unit">Unit</label>
+                <input id="hab-unit" class="field" value="times" placeholder="Unit"/>
+              </div>
             </div>
             <button class="btn-pill" onclick="logHab()">Log Habit ↗</button>
           </div>
@@ -1052,8 +1078,14 @@
               <input id="crm-company" class="field" placeholder="Company / Context"/>
             </div>
             <div class="form-row">
-              <select id="crm-rel" class="field"><option value="mentor">Mentor</option><option value="recruiter">Recruiter</option><option value="colleague">Colleague</option><option value="friend">Friend</option><option value="family">Family</option></select>
-              <input id="crm-cadence" class="field" type="number" value="45" placeholder="Ping cadence (days)"/>
+              <div class="field-wrap">
+                <label class="field-label" for="crm-rel">Relationship</label>
+                <select id="crm-rel" class="field"><option value="mentor">Mentor</option><option value="recruiter">Recruiter</option><option value="colleague">Colleague</option><option value="friend">Friend</option><option value="family">Family</option></select>
+              </div>
+              <div class="field-wrap">
+                <label class="field-label" for="crm-cadence">Ping Cadence (Days)</label>
+                <input id="crm-cadence" class="field" type="number" value="45" placeholder="45"/>
+              </div>
             </div>
             <input id="crm-notes" class="field" placeholder="Last discussion / follow-up note"/>
             <button class="btn-pill dark" onclick="addContact()">Save Contact ↗</button>
@@ -1064,12 +1096,15 @@
         <div class="card full">
           <div class="card-header">
             <div><h3 class="card-title">WhatsApp Sync</h3><p class="card-desc">Live messages from Android + optional .txt chat export import</p></div>
-            <button class="btn-pill dark sm" onclick="markWaRead()">Mark All Read</button>
+            <div class="item-actions">
+              <button class="btn-pill stone sm" onclick="dedupWa()">Clean Dupes</button>
+              <button class="btn-pill dark sm" onclick="markWaRead()">Mark All Read</button>
+            </div>
           </div>
           <div class="form-grid">
             <div class="form-row">
-              <input id="wa-chat" class="field" placeholder="Chat name for export import (e.g. Family, Aarav)"/>
-              <input id="wa-filter" class="field" placeholder="Filter synced messages..." onkeydown="if(event.key==='Enter') loadAll()"/>
+              <input id="wa-chat" class="field" placeholder="Chat name (e.g. Family)"/>
+              <input id="wa-filter" class="field" placeholder="Filter synced messages..." onkeydown="if(event.key==='Enter') loadAll(true)"/>
             </div>
             <textarea id="wa-export" class="field" placeholder="Optional: paste WhatsApp 'Export Chat' (.txt) lines here to import history..."></textarea>
             <button class="btn-pill" onclick="importWa()">Import Chat Export ↗</button>
@@ -1117,6 +1152,7 @@
 
     const tokenInput = document.getElementById("api-token");
     tokenInput.value = localStorage.getItem("personalos_api_token") || "";
+    let hasSyncedOnce = false;
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
@@ -1126,14 +1162,26 @@
       b.className = "banner" + (type ? " " + type : "");
       b.textContent = msg;
     }
-    function saveToken() { localStorage.setItem("personalos_api_token", tokenInput.value.trim()); loadAll(); }
+    function saveToken() {
+      const val = tokenInput.value.trim();
+      if (!val) {
+        localStorage.removeItem("personalos_api_token");
+        hasSyncedOnce = false;
+        setBanner("Please enter your API_BEARER_TOKEN first.", "err");
+        tokenInput.focus();
+        return;
+      }
+      localStorage.setItem("personalos_api_token", val);
+      hasSyncedOnce = false;
+      loadAll(true);
+    }
     function showTab(name) {
       ["overview", "money", "tasks", "brain", "health", "career", "gemini"].forEach(id => {
         const el = document.getElementById("tab-" + id);
         if (el) el.classList.toggle("hidden", id !== name);
       });
       document.querySelectorAll("[data-tab]").forEach(btn => btn.classList.toggle("active", btn.getAttribute("data-tab") === name));
-      if (localStorage.getItem("personalos_api_token")) loadAll();
+      if (localStorage.getItem("personalos_api_token") && !hasSyncedOnce) loadAll(false);
     }
     async function api(path, opts = {}) {
       const token = localStorage.getItem("personalos_api_token") || "";
@@ -1158,8 +1206,11 @@
         return `<div class="item-bar col"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><span class="item-title">${esc(b.category)}</span><span class="amt-credit" style="color:var(--navy)">${esc(b.currency)} ${esc(b.spent)} / ${esc(b.limit)}</span></div><div class="bar-wrap"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div><div class="item-meta">${esc(b.percent_used)}% used · Remaining: ${esc(b.currency)} ${esc(b.remaining)}</div></div>`;
       }).join("");
     }
-    async function loadAll() {
-      if (!localStorage.getItem("personalos_api_token")) return;
+    async function loadAll(userTriggered = false) {
+      if (!localStorage.getItem("personalos_api_token")) {
+        if (userTriggered) setBanner("Enter your API_BEARER_TOKEN above first.", "err");
+        return;
+      }
       try {
         const waFilter = (document.getElementById("wa-filter")?.value || "").trim();
         const [txs, budStatus, rems, notes, habs, tasks, subs, splitData, bms, health, jobs, docs, crm, waMsgs] = await Promise.all([
@@ -1168,6 +1219,7 @@
           api("/v1/bookmarks"), api("/v1/health/logs"), api("/v1/jobs"), api("/v1/docs-vault"), api("/v1/contacts"),
           api("/v1/whatsapp?limit=30" + (waFilter ? "&q=" + encodeURIComponent(waFilter) : ""))
         ]);
+        hasSyncedOnce = true;
 
         const splitBal = splitData.summary || { net_balance: "0", total_owed_to_me: "0", total_i_owe: "0", balances: [] };
         const overdueCrm = crm.filter(c => c.overdue);
@@ -1241,10 +1293,28 @@
       } catch (e) { setBanner(`Sync error: ${e.message}`, "err"); }
     }
 
+    function formatSearchMeta(it) {
+      const parts = [];
+      for (const [k, v] of Object.entries(it || {})) {
+        if (v === null || v === undefined || v === "" || ["id", "title", "name", "merchant", "company", "person", "chat_name"].includes(k)) continue;
+        parts.push(`${k.replace(/_/g, " ")}: ${String(v).slice(0, 80)}`);
+        if (parts.length >= 4) break;
+      }
+      return parts.join(" · ") || "Matched record";
+    }
+
     async function runGlobalSearch() {
-      const q = document.getElementById("global-q").value.trim();
+      const input = document.getElementById("global-q");
+      const q = input.value.trim();
       if (!q) {
         document.getElementById("search-results-card").classList.add("hidden");
+        setBanner("Enter a search keyword first.", "err");
+        input.focus();
+        return;
+      }
+      if (!localStorage.getItem("personalos_api_token")) {
+        setBanner("Connect with your API_BEARER_TOKEN above before searching.", "err");
+        tokenInput.focus();
         return;
       }
       try {
@@ -1252,43 +1322,111 @@
         document.getElementById("search-results-card").classList.remove("hidden");
         document.getElementById("search-meta").textContent = `${res.total_hits} match(es) for "${res.query}"`;
         const blocks = Object.entries(res.results || {}).map(([kind, items]) =>
-          items.map(it => `<div class="item-bar"><div class="item-main"><div class="item-title">[${esc(kind.toUpperCase())}] ${esc(it.title || it.name || it.merchant || it.company || it.person || it.chat_name)}</div><div class="item-meta">${esc(JSON.stringify(it).slice(0, 140))}</div></div></div>`).join("")
+          items.map(it => `<div class="item-bar"><div class="item-main"><div class="item-title">[${esc(kind.toUpperCase())}] ${esc(it.title || it.name || it.merchant || it.company || it.person || it.chat_name)}</div><div class="item-meta">${esc(formatSearchMeta(it))}</div></div></div>`).join("")
         ).join("");
         document.getElementById("search-results-body").innerHTML = blocks || "<div class='empty'>No matching records across PersonalOS.</div>";
       } catch (e) { setBanner(e.message, "err"); }
     }
 
     async function postReload(url, body, method = "POST", clearIds = []) {
+      if (!localStorage.getItem("personalos_api_token")) {
+        setBanner("Connect with your API_BEARER_TOKEN above first.", "err");
+        return;
+      }
       try {
         await api(url, { method, body: body ? JSON.stringify(body) : undefined });
         clearIds.forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
-        await loadAll();
+        await loadAll(true);
       }
       catch (e) { setBanner(e.message, "err"); }
     }
-    const saveBudget = () => postReload("/v1/budgets", { category: document.getElementById("bud-category").value, monthly_limit: parseFloat(document.getElementById("bud-limit").value) }, "POST", ["bud-category", "bud-limit"]);
-    const addTx = () => postReload("/v1/transactions", { amount: parseFloat(document.getElementById("tx-amount").value), merchant: document.getElementById("tx-merchant").value, category: document.getElementById("tx-category").value, direction: document.getElementById("tx-direction").value }, "POST", ["tx-amount", "tx-merchant", "tx-category"]);
-    const addSub = () => postReload("/v1/subscriptions", { name: document.getElementById("sub-name").value, amount: parseFloat(document.getElementById("sub-amount").value), cadence: document.getElementById("sub-cadence").value, next_due_date: document.getElementById("sub-due").value || null }, "POST", ["sub-name", "sub-amount"]);
+    const saveBudget = () => {
+      const cat = document.getElementById("bud-category").value.trim();
+      const lim = parseFloat(document.getElementById("bud-limit").value);
+      if (!cat || !(lim > 0)) return setBanner("Enter budget category and a positive monthly limit.", "err");
+      postReload("/v1/budgets", { category: cat, monthly_limit: lim }, "POST", ["bud-category", "bud-limit"]);
+    };
+    const addTx = () => {
+      const amt = parseFloat(document.getElementById("tx-amount").value);
+      const merch = document.getElementById("tx-merchant").value.trim();
+      if (!(amt > 0) || !merch) return setBanner("Enter a positive amount and merchant name.", "err");
+      postReload("/v1/transactions", { amount: amt, merchant: merch, category: document.getElementById("tx-category").value, direction: document.getElementById("tx-direction").value }, "POST", ["tx-amount", "tx-merchant", "tx-category"]);
+    };
+    const addSub = () => {
+      const name = document.getElementById("sub-name").value.trim();
+      const amt = parseFloat(document.getElementById("sub-amount").value);
+      if (!name || !(amt > 0)) return setBanner("Enter subscription name and positive amount.", "err");
+      postReload("/v1/subscriptions", { name, amount: amt, cadence: document.getElementById("sub-cadence").value, next_due_date: document.getElementById("sub-due").value || null }, "POST", ["sub-name", "sub-amount"]);
+    };
     const cycleSub = (id) => postReload(`/v1/subscriptions/${id}/cycle`, null);
-    const addSplit = () => postReload("/v1/splits", { person: document.getElementById("sp-person").value, amount: parseFloat(document.getElementById("sp-amount").value), direction: document.getElementById("sp-dir").value, description: document.getElementById("sp-desc").value }, "POST", ["sp-person", "sp-amount", "sp-desc"]);
+    const addSplit = () => {
+      const person = document.getElementById("sp-person").value.trim();
+      const amt = parseFloat(document.getElementById("sp-amount").value);
+      if (!person || !(amt > 0)) return setBanner("Enter person name and positive split amount.", "err");
+      postReload("/v1/splits", { person, amount: amt, direction: document.getElementById("sp-dir").value, description: document.getElementById("sp-desc").value }, "POST", ["sp-person", "sp-amount", "sp-desc"]);
+    };
     const settleSplit = (id) => postReload("/v1/splits/settle", { split_id: id });
-    const addTask = () => postReload("/v1/tasks", { title: document.getElementById("task-title").value, project: document.getElementById("task-project").value, priority: document.getElementById("task-prio").value }, "POST", ["task-title"]);
+    const addTask = () => {
+      const title = document.getElementById("task-title").value.trim();
+      if (!title) return setBanner("Enter a task title.", "err");
+      postReload("/v1/tasks", { title, project: document.getElementById("task-project").value, priority: document.getElementById("task-prio").value }, "POST", ["task-title"]);
+    };
     const doneTask = (id) => postReload(`/v1/tasks/${id}/status`, { status: "done" }, "PATCH");
-    const addRem = () => postReload("/v1/reminders", { title: document.getElementById("rem-title").value, due_at: new Date(document.getElementById("rem-due").value).toISOString(), recurrence: document.getElementById("rem-rec").value || null, notes: document.getElementById("rem-notes").value || null }, "POST", ["rem-title", "rem-notes"]);
+    const addRem = () => {
+      const title = document.getElementById("rem-title").value.trim();
+      const dueRaw = document.getElementById("rem-due").value;
+      if (!title || !dueRaw) return setBanner("Enter a reminder title and due date/time.", "err");
+      postReload("/v1/reminders", { title, due_at: new Date(dueRaw).toISOString(), recurrence: document.getElementById("rem-rec").value || null, notes: document.getElementById("rem-notes").value || null }, "POST", ["rem-title", "rem-notes"]);
+    };
     const doneRem = (id) => postReload(`/v1/reminders/${id}/complete`, null, "PATCH");
-    const addNote = () => postReload("/v1/notes", { title: document.getElementById("note-title").value, content: document.getElementById("note-content").value, tags: document.getElementById("note-tags").value }, "POST", ["note-title", "note-content", "note-tags"]);
-    const addBookmark = () => postReload("/v1/bookmarks", { title: document.getElementById("bm-title").value, url: document.getElementById("bm-url").value, tags: document.getElementById("bm-tags").value }, "POST", ["bm-title", "bm-url", "bm-tags"]);
+    const addNote = () => {
+      const title = document.getElementById("note-title").value.trim();
+      const content = document.getElementById("note-content").value.trim();
+      if (!title || !content) return setBanner("Enter a note title and content.", "err");
+      postReload("/v1/notes", { title, content, tags: document.getElementById("note-tags").value }, "POST", ["note-title", "note-content", "note-tags"]);
+    };
+    const addBookmark = () => {
+      const url = document.getElementById("bm-url").value.trim();
+      if (!url) return setBanner("Enter a bookmark URL.", "err");
+      postReload("/v1/bookmarks", { title: document.getElementById("bm-title").value.trim() || url, url, tags: document.getElementById("bm-tags").value }, "POST", ["bm-title", "bm-url", "bm-tags"]);
+    };
     const readBm = (id) => postReload(`/v1/bookmarks/${id}/read`, null, "PATCH");
-    const addDoc = () => postReload("/v1/docs-vault", { title: document.getElementById("doc-title").value, doc_type: document.getElementById("doc-type").value, expiry_date: document.getElementById("doc-exp").value || null, notes: document.getElementById("doc-notes").value }, "POST", ["doc-title", "doc-notes"]);
-    const logHab = () => postReload("/v1/habits/log", { name: document.getElementById("hab-name").value, count: parseInt(document.getElementById("hab-count").value || "1", 10), target_per_day: parseInt(document.getElementById("hab-target").value || "1", 10), unit: document.getElementById("hab-unit").value || "times" }, "POST", ["hab-name"]);
-    const logHealth = () => postReload("/v1/health/logs", { metric: document.getElementById("hl-metric").value, value: parseFloat(document.getElementById("hl-val").value), notes: document.getElementById("hl-notes").value }, "POST", ["hl-val", "hl-notes"]);
-    const addJob = () => postReload("/v1/jobs", { company: document.getElementById("job-company").value, role: document.getElementById("job-role").value, status: document.getElementById("job-status").value, url: document.getElementById("job-url").value }, "POST", ["job-company", "job-role", "job-url"]);
-    const addContact = () => postReload("/v1/contacts", { name: document.getElementById("crm-name").value, company: document.getElementById("crm-company").value, relationship: document.getElementById("crm-rel").value, cadence_days: parseInt(document.getElementById("crm-cadence").value || "45", 10), notes: document.getElementById("crm-notes").value }, "POST", ["crm-name", "crm-company", "crm-notes"]);
+    const addDoc = () => {
+      const title = document.getElementById("doc-title").value.trim();
+      if (!title) return setBanner("Enter a document title.", "err");
+      postReload("/v1/docs-vault", { title, doc_type: document.getElementById("doc-type").value, expiry_date: document.getElementById("doc-exp").value || null, notes: document.getElementById("doc-notes").value }, "POST", ["doc-title", "doc-notes"]);
+    };
+    const logHab = () => {
+      const name = document.getElementById("hab-name").value.trim();
+      if (!name) return setBanner("Enter a habit name.", "err");
+      postReload("/v1/habits/log", { name, count: parseInt(document.getElementById("hab-count").value || "1", 10), target_per_day: parseInt(document.getElementById("hab-target").value || "1", 10), unit: document.getElementById("hab-unit").value || "times" }, "POST", ["hab-name"]);
+    };
+    const logHealth = () => {
+      const val = parseFloat(document.getElementById("hl-val").value);
+      if (Number.isNaN(val)) return setBanner("Enter a numeric health value.", "err");
+      postReload("/v1/health/logs", { metric: document.getElementById("hl-metric").value, value: val, notes: document.getElementById("hl-notes").value }, "POST", ["hl-val", "hl-notes"]);
+    };
+    const addJob = () => {
+      const company = document.getElementById("job-company").value.trim();
+      const role = document.getElementById("job-role").value.trim();
+      if (!company || !role) return setBanner("Enter both company and role.", "err");
+      postReload("/v1/jobs", { company, role, status: document.getElementById("job-status").value, url: document.getElementById("job-url").value }, "POST", ["job-company", "job-role", "job-url"]);
+    };
+    const addContact = () => {
+      const name = document.getElementById("crm-name").value.trim();
+      if (!name) return setBanner("Enter a contact name.", "err");
+      postReload("/v1/contacts", { name, company: document.getElementById("crm-company").value, relationship: document.getElementById("crm-rel").value, cadence_days: parseInt(document.getElementById("crm-cadence").value || "45", 10), notes: document.getElementById("crm-notes").value }, "POST", ["crm-name", "crm-company", "crm-notes"]);
+    };
     const markWaRead = (id = null) => postReload("/v1/whatsapp/read", id ? { message_id: id } : {}, "PATCH");
-    const importWa = () => postReload("/v1/whatsapp/import", { chat_name: document.getElementById("wa-chat").value || "WhatsApp Export", export_text: document.getElementById("wa-export").value }, "POST", ["wa-export"]);
+    const dedupWa = () => postReload("/v1/whatsapp/dedup", null, "POST");
+    const importWa = () => {
+      const txt = document.getElementById("wa-export").value.trim();
+      if (!txt) return setBanner("Paste WhatsApp export lines first.", "err");
+      postReload("/v1/whatsapp/import", { chat_name: document.getElementById("wa-chat").value || "WhatsApp Export", export_text: txt }, "POST", ["wa-export"]);
+    };
 
     checkHealth();
-    loadAll();
+    loadAll(false);
   </script>
 </body>
 </html>

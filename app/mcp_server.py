@@ -50,7 +50,7 @@ class McpAuthMiddleware(BaseHTTPMiddleware):
 # ---------------- Finance, Budgets, Subscriptions & Splits ----------------
 
 @mcp.tool()
-def get_transactions(limit: int = 30, direction: str = "all", category: str = "") -> list:
+def get_transactions(limit: int = 30, direction: str = "all", category: str = "") -> dict:
     """List recent transactions; direction is all, debit, or credit, with optional category filter."""
     with SessionLocal() as db:
         q = select(Transaction).order_by(Transaction.occurred_at.desc()).limit(min(max(limit, 1), 200))
@@ -58,7 +58,7 @@ def get_transactions(limit: int = 30, direction: str = "all", category: str = ""
             q = q.where(Transaction.direction == direction)
         if category:
             q = q.where(func.lower(Transaction.category) == category.strip().lower())
-        return [
+        items = [
             {
                 "id": r.id,
                 "amount": str(r.amount),
@@ -71,6 +71,7 @@ def get_transactions(limit: int = 30, direction: str = "all", category: str = ""
             }
             for r in db.scalars(q).all()
         ]
+        return {"count": len(items), "transactions": items}
 
 
 @mcp.tool()
@@ -203,9 +204,10 @@ def add_subscription(
 
 
 @mcp.tool()
-def list_subscriptions(within_days: int = 0) -> list:
+def list_subscriptions(within_days: int = 0) -> dict:
     """List active recurring bills/subscriptions; pass within_days > 0 to filter upcoming renewals."""
-    return services.list_subscriptions(within_days=within_days if within_days > 0 else None)
+    items = services.list_subscriptions(within_days=within_days if within_days > 0 else None)
+    return {"count": len(items), "subscriptions": items}
 
 
 @mcp.tool()
@@ -231,7 +233,12 @@ def settle_split(person: str = "", split_id: int = 0) -> dict:
 @mcp.tool()
 def create_reminder(title: str, due_at: str, notes: str = "", recurrence: str = "") -> dict:
     """Create a reminder; due_at must be ISO-8601 with timezone. Optional recurrence: daily, weekly, monthly."""
-    when = datetime.fromisoformat(due_at)
+    raw_due = due_at.strip()
+    if raw_due.endswith("Z"):
+        raw_due = raw_due[:-1] + "+00:00"
+    when = datetime.fromisoformat(raw_due)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
     rec = recurrence.strip().lower() if recurrence.strip().lower() in ("daily", "weekly", "monthly") else None
     with SessionLocal() as db:
         row = Reminder(title=title[:240], due_at=when, notes=notes or None, recurrence=rec)
@@ -255,13 +262,13 @@ def create_reminder(title: str, due_at: str, notes: str = "", recurrence: str = 
 
 
 @mcp.tool()
-def list_reminders(include_completed: bool = False) -> list:
+def list_reminders(include_completed: bool = False) -> dict:
     """List reminders ordered by due date."""
     with SessionLocal() as db:
         q = select(Reminder).order_by(Reminder.due_at.asc())
         if not include_completed:
             q = q.where(Reminder.completed.is_(False))
-        return [
+        items = [
             {
                 "id": r.id,
                 "title": r.title,
@@ -272,6 +279,7 @@ def list_reminders(include_completed: bool = False) -> list:
             }
             for r in db.scalars(q).all()
         ]
+        return {"count": len(items), "reminders": items}
 
 
 @mcp.tool()
@@ -301,9 +309,10 @@ def add_task(title: str, project: str = "Inbox", priority: str = "P2", due_at: s
 
 
 @mcp.tool()
-def list_tasks(status: str = "open", project: str = "", priority: str = "") -> list:
+def list_tasks(status: str = "open", project: str = "", priority: str = "") -> dict:
     """List tasks sorted by priority and due date; status can be open, todo, in_progress, done, or all."""
-    return services.list_tasks(status=status, project=project, priority=priority)
+    items = services.list_tasks(status=status, project=project, priority=priority)
+    return {"count": len(items), "tasks": items}
 
 
 @mcp.tool()
@@ -326,7 +335,7 @@ def save_note(title: str, content: str, tags: str = "", pinned: bool = False) ->
 
 
 @mcp.tool()
-def search_notes(query: str, limit: int = 20) -> list:
+def search_notes(query: str, limit: int = 20) -> dict:
     """Search personal notes by title, content, or tag."""
     q_like = f"%{query.strip()}%"
     with SessionLocal() as db:
@@ -336,17 +345,19 @@ def search_notes(query: str, limit: int = 20) -> list:
             .order_by(Note.pinned.desc(), Note.updated_at.desc())
             .limit(min(max(limit, 1), 50))
         ).all()
-        return [{"id": r.id, "title": r.title, "content": r.content, "tags": r.tags, "pinned": r.pinned} for r in rows]
+        items = [{"id": r.id, "title": r.title, "content": r.content, "tags": r.tags, "pinned": r.pinned} for r in rows]
+        return {"count": len(items), "notes": items}
 
 
 @mcp.tool()
-def list_notes(limit: int = 20) -> list:
+def list_notes(limit: int = 20) -> dict:
     """List recent personal notes."""
     with SessionLocal() as db:
         rows = db.scalars(
             select(Note).order_by(Note.pinned.desc(), Note.updated_at.desc()).limit(min(max(limit, 1), 50))
         ).all()
-        return [{"id": r.id, "title": r.title, "content": r.content, "tags": r.tags, "pinned": r.pinned} for r in rows]
+        items = [{"id": r.id, "title": r.title, "content": r.content, "tags": r.tags, "pinned": r.pinned} for r in rows]
+        return {"count": len(items), "notes": items}
 
 
 @mcp.tool()
@@ -356,9 +367,10 @@ def save_bookmark(title: str, url: str, tags: str = "", summary: str = "") -> di
 
 
 @mcp.tool()
-def list_bookmarks(unread_only: bool = False, query: str = "") -> list:
+def list_bookmarks(unread_only: bool = False, query: str = "") -> dict:
     """List saved bookmarks/reading list items."""
-    return services.list_bookmarks(unread_only=unread_only, q=query)
+    items = services.list_bookmarks(unread_only=unread_only, q=query)
+    return {"count": len(items), "bookmarks": items}
 
 
 @mcp.tool()
@@ -380,9 +392,10 @@ def add_doc_expiry(title: str, doc_type: str = "other", expiry_date: str = "", r
 
 
 @mcp.tool()
-def list_doc_expiries(within_days: int = 0) -> list:
+def list_doc_expiries(within_days: int = 0) -> dict:
     """List tracked document expiry dates; pass within_days > 0 to filter upcoming expiries."""
-    return services.list_doc_expiries(within_days=within_days if within_days > 0 else None)
+    items = services.list_doc_expiries(within_days=within_days if within_days > 0 else None)
+    return {"count": len(items), "docs": items}
 
 
 # ---------------- Habits & Health ----------------
@@ -417,9 +430,10 @@ def log_habit(name: str, count: int = 1, target_per_day: int = 1, unit: str = "t
 
 
 @mcp.tool()
-def habit_streaks() -> list:
+def habit_streaks() -> dict:
     """List tracked habits with today's count and consecutive-day streak."""
-    return services.compute_habit_streaks()
+    items = services.compute_habit_streaks()
+    return {"count": len(items), "habits": items}
 
 
 @mcp.tool()
@@ -461,9 +475,10 @@ def log_job_application(
 
 
 @mcp.tool()
-def list_job_applications(status: str = "all") -> list:
+def list_job_applications(status: str = "all") -> dict:
     """List tracked job applications and interview pipelines."""
-    return services.list_job_applications(status=status)
+    items = services.list_job_applications(status=status)
+    return {"count": len(items), "jobs": items}
 
 
 @mcp.tool()
@@ -495,21 +510,24 @@ def upsert_contact(
 
 
 @mcp.tool()
-def contacts_to_ping(only_overdue: bool = True) -> list:
+def contacts_to_ping(only_overdue: bool = True) -> dict:
     """List CRM contacts due for a catch-up message (or all contacts when only_overdue=false)."""
-    return services.list_contacts(only_overdue=only_overdue)
+    items = services.list_contacts(only_overdue=only_overdue)
+    return {"count": len(items), "contacts": items}
 
 
 @mcp.tool()
-def list_whatsapp_messages(limit: int = 30, chat: str = "", unread_only: bool = False) -> list:
+def list_whatsapp_messages(limit: int = 30, chat: str = "", unread_only: bool = False) -> dict:
     """List recent personal WhatsApp messages synced from Android (filter optionally by chat name or unread_only)."""
-    return services.list_whatsapp_messages(limit=limit, chat=chat, unread_only=unread_only)
+    items = services.list_whatsapp_messages(limit=limit, chat=chat, unread_only=unread_only)
+    return {"count": len(items), "messages": items}
 
 
 @mcp.tool()
-def search_whatsapp(query: str, limit: int = 25) -> list:
+def search_whatsapp(query: str, limit: int = 25) -> dict:
     """Search synced personal WhatsApp messages by contact, group chat, or message text."""
-    return services.search_whatsapp_messages(query=query, limit=limit)
+    items = services.search_whatsapp_messages(query=query, limit=limit)
+    return {"count": len(items), "messages": items}
 
 
 @mcp.tool()

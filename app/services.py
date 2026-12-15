@@ -39,7 +39,10 @@ def _parse_date(val: Optional[str], default: Optional[date] = None) -> Optional[
 def _parse_dt(val: Optional[str]) -> Optional[datetime]:
     if not val or not str(val).strip():
         return None
-    dt = datetime.fromisoformat(str(val).strip())
+    raw = str(val).strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    dt = datetime.fromisoformat(raw)
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
@@ -331,10 +334,22 @@ def save_bookmark(
     tags: str = "",
     summary: str = "",
 ) -> Dict[str, Any]:
+    clean_url = url.strip()
     with SessionLocal() as db:
+        existing = db.scalar(select(Bookmark).where(Bookmark.url == clean_url, Bookmark.read.is_(False)))
+        if existing:
+            if title.strip():
+                existing.title = title.strip()[:240]
+            if tags.strip():
+                existing.tags = tags.strip()[:240]
+            if summary.strip():
+                existing.summary = summary.strip()
+            db.commit()
+            db.refresh(existing)
+            return _bookmark_dict(existing)
         row = Bookmark(
-            title=(title.strip() or url.strip())[:240],
-            url=url.strip(),
+            title=(title.strip() or clean_url)[:240],
+            url=clean_url,
             tags=tags.strip()[:240],
             summary=summary.strip() or None,
             read=False,
@@ -668,7 +683,7 @@ def compute_habit_streaks() -> List[Dict[str, Any]]:
 # ---------------- WhatsApp Sync ----------------
 
 _WA_NOISE = re.compile(
-    r"^(?:checking for new messages|whatsapp web is currently active|\d+\s+new messages?|\d+\s+messages? from \d+ chats?|incoming (?:voice|video) call|ongoing (?:voice|video) call)$",
+    r"^(?:checking for new messages|whatsapp web is currently active|waiting for this message.*|this message was deleted|deleted this message|\d+\s+new messages?|\d+\s+messages?(?:\s+from \d+ chats?)?|incoming (?:voice|video) call|ongoing (?:voice|video) call|missed (?:voice|video) call|ringing\.*|backup in progress.*|restoring media.*|tap for more info)$",
     re.I,
 )
 _WA_OTP = re.compile(r"\b(?:otp|one.?time password|verification code|authentication code|do not share)\b", re.I)
@@ -707,6 +722,10 @@ def _parse_wa_header(title: str, conversation_title: str = "") -> Dict[str, Any]
     return {"chat_name": name[:180], "sender": name, "is_group": False}
 
 
+def _norm_wa_body(text: str) -> str:
+    return " ".join((text or "").split()).strip()
+
+
 def ingest_whatsapp_message(
     *,
     package_name: str,
@@ -723,24 +742,34 @@ def ingest_whatsapp_message(
     parsed = _parse_wa_header(title, conversation_title)
     when = posted_at if posted_at.tzinfo else posted_at.replace(tzinfo=timezone.utc)
     eid = (event_id or "").strip()[:240]
+    norm_body = _norm_wa_body(body)
     if not eid:
-        eid = hashlib.sha256(f"{parsed['chat_name']}|{parsed['sender']}|{body}|{when.isoformat()}".encode("utf-8")).hexdigest()
+        eid = hashlib.sha256(f"{parsed['chat_name'].lower()}|{parsed['sender'].lower()}|{norm_body}|{when.isoformat()}".encode("utf-8")).hexdigest()
 
     with SessionLocal() as db:
         if db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.event_id == eid)):
             return {"accepted": False, "reason": "duplicate"}
 
-        recent_dup = db.scalar(
+        recent_rows = db.scalars(
             select(WhatsAppMessage).where(
-                WhatsAppMessage.chat_name == parsed["chat_name"],
-                WhatsAppMessage.sender == parsed["sender"],
-                WhatsAppMessage.body == body,
-                WhatsAppMessage.received_at >= when - timedelta(minutes=2),
-                WhatsAppMessage.received_at <= when + timedelta(minutes=2),
+                func.lower(WhatsAppMessage.chat_name) == parsed["chat_name"].lower(),
+                WhatsAppMessage.received_at >= when - timedelta(hours=24),
+                WhatsAppMessage.received_at <= when + timedelta(hours=24),
             )
-        )
-        if recent_dup:
-            return {"accepted": False, "reason": "duplicate"}
+        ).all()
+        for prev in recent_rows:
+            prev_norm = _norm_wa_body(prev.body)
+            if prev.sender.lower() == parsed["sender"].lower() and prev_norm == norm_body:
+                return {"accepted": False, "reason": "duplicate"}
+
+        # If legacy Android notification concatenated multiple unread lines, keep only unseen lines
+        lines = [ln.strip() for ln in body.splitlines() if ln.strip()]
+        if len(lines) > 1 and recent_rows:
+            seen_norms = {_norm_wa_body(r.body) for r in recent_rows}
+            unseen = [ln for ln in lines if _norm_wa_body(ln) not in seen_norms and not _WA_NOISE.match(ln)]
+            if not unseen:
+                return {"accepted": False, "reason": "duplicate"}
+            body = "\n".join(unseen)
 
         raw_body = "[redacted]" if settings.redact_raw_notifications else body[:4000]
         row = WhatsAppMessage(
@@ -773,6 +802,25 @@ def ingest_whatsapp_message(
             "is_group": row.is_group,
             "crm_updated": crm_updated,
         }
+
+
+def deduplicate_whatsapp_messages() -> Dict[str, Any]:
+    """Remove previously stored duplicate WhatsApp messages keeping the earliest occurrence per (chat, sender, normalized body, 24h)."""
+    with SessionLocal() as db:
+        rows = db.scalars(select(WhatsAppMessage).order_by(WhatsAppMessage.received_at.asc(), WhatsAppMessage.id.asc())).all()
+        seen: Dict[tuple, datetime] = {}
+        removed = 0
+        for r in rows:
+            key = (r.chat_name.strip().lower(), r.sender.strip().lower(), _norm_wa_body(r.body))
+            prev_ts = seen.get(key)
+            if prev_ts is not None and abs((r.received_at - prev_ts).total_seconds()) <= 86400:
+                db.delete(r)
+                removed += 1
+            else:
+                seen[key] = r.received_at
+        if removed:
+            db.commit()
+        return {"removed": removed, "remaining": len(rows) - removed}
 
 
 def list_whatsapp_messages(limit: int = 30, chat: str = "", unread_only: bool = False) -> List[Dict[str, Any]]:
@@ -937,7 +985,18 @@ def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
         ).all()
 
     results = {
-        "transactions": [{"id": r.id, "merchant": r.merchant, "amount": str(r.amount), "category": r.category} for r in txs],
+        "transactions": [
+            {
+                "id": r.id,
+                "merchant": r.merchant,
+                "amount": str(r.amount),
+                "currency": r.currency,
+                "direction": r.direction,
+                "category": r.category,
+                "occurred_at": r.occurred_at.isoformat() if r.occurred_at else None,
+            }
+            for r in txs
+        ],
         "notes": [{"id": r.id, "title": r.title, "tags": r.tags} for r in notes],
         "tasks": [_task_dict(r) for r in tasks],
         "reminders": [{"id": r.id, "title": r.title, "due_at": r.due_at.isoformat()} for r in rems],
