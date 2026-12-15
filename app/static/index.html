@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>PersonalOS — All-in-One Life &amp; Work MCP</title>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml"/>
+  <title>ShikharOS — All-in-One Life &amp; Work MCP</title>
+  <link rel="icon" href="/logo.png" type="image/png"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=Fragment+Mono:ital@0;1&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet"/>
@@ -79,13 +79,15 @@
       width: 38px;
       height: 38px;
       border-radius: 11px;
+      background: var(--dark-card);
+      padding: 4px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
       box-shadow: 0 2px 8px rgba(37, 42, 44, 0.16);
     }
-    .brand-mark svg { width: 38px; height: 38px; display: block; border-radius: 11px; }
+    .brand-mark img { width: 100%; height: 100%; display: block; object-fit: contain; }
 
     .brand-text {
       display: flex;
@@ -336,10 +338,10 @@
       color: var(--navy);
     }
 
-    /* Aligned KPI Grid */
+    /* Aligned KPI Grid: symmetric 6x2 desktop, 4x3 tablet, 3x4 mobile */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 10px;
       margin: 0 0 20px;
     }
@@ -554,6 +556,15 @@
     }
 
     .field:focus { border-color: var(--navy); }
+    select.field {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 34px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 4.5L6 8L9.5 4.5' stroke='%235F6566' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      cursor: pointer;
+    }
     textarea.field {
       height: auto;
       padding: 10px 12px;
@@ -601,6 +612,8 @@
       font-family: var(--mono);
       font-size: 12px;
       line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
       overflow-x: auto;
       margin: 10px 0;
     }
@@ -650,12 +663,22 @@
     .hidden { display: none !important; }
     .empty { color: var(--muted); font-size: 13px; padding: 4px 0; }
 
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
     @media (max-width: 820px) {
       .container { padding: 0 16px; }
       .dock, .grid-2, .form-row, .info-row { grid-template-columns: 1fr; }
       .topbar { min-height: 60px; }
       .tool-badge { display: none; }
       .tabs { justify-content: flex-start; }
+    }
+
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .kpi-tile { padding: 10px 11px; }
+      .kpi-label { font-size: 9.5px; letter-spacing: 0.06em; }
     }
   </style>
 </head>
@@ -665,16 +688,7 @@
       <header class="topbar">
         <a class="brand-link" href="#top" onclick="showTab('overview'); return false;">
           <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 64 64" fill="none">
-              <rect width="64" height="64" rx="16" fill="#252A2C"/>
-              <path d="M16 0V64M32 0V64M48 0V64M0 16H64M0 32H64M0 48H64" stroke="#EBE9E4" stroke-opacity="0.06" stroke-width="1"/>
-              <ellipse cx="32" cy="34" rx="22" ry="12.5" transform="rotate(-24 32 34)" stroke="#CADCFC" stroke-opacity="0.45" stroke-width="1.8"/>
-              <path d="M14 46L27.5 23L34.5 33L40.5 25.5L50 46Z" fill="#CADCFC" fill-opacity="0.12"/>
-              <path d="M14 45.5L27.5 23.5L34.5 33L40.5 25.5L50 45.5" stroke="#FF5900" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M40.5 21.5C34.5 17.5 23 18.8 22 25.8C21 32.8 42.5 31.8 42.5 39.8C42.5 47.2 28 48.8 21 43.2" stroke="#F8F6F3" stroke-width="4.8" stroke-linecap="round"/>
-              <path d="M32 9.5L33.9 14.6L39 16.5L33.9 18.4L32 23.5L30.1 18.4L25 16.5L30.1 14.6L32 9.5Z" fill="#FF5900"/>
-              <circle cx="32" cy="16.5" r="1.6" fill="#F8F6F3"/>
-            </svg>
+            <img src="/logo.png" alt="ShikharOS"/>
           </span>
           <span class="brand-text">
             <span class="wordmark">Shikhar<span class="italic-indent">OS</span></span>
@@ -706,11 +720,11 @@
       <p class="hero-sub">Money, subscriptions, IOUs, tasks, reminders, notes, bookmarks, doc expiries, jobs, CRM, WhatsApp, health, and habits behind one private MCP gateway.</p>
 
       <div class="dock">
-        <div class="dock-group">
-          <input id="api-token" class="mono" type="password" placeholder="Paste API_BEARER_TOKEN" onkeydown="if(event.key==='Enter') saveToken()"/>
-          <button class="btn-pill" onclick="saveToken()">Connect ↗</button>
-          <button class="btn-pill stone" onclick="loadAll()">Refresh</button>
-        </div>
+        <form class="dock-group" onsubmit="event.preventDefault(); saveToken();">
+          <input id="api-token" class="mono" type="password" autocomplete="current-password" placeholder="Paste API_BEARER_TOKEN"/>
+          <button type="submit" class="btn-pill">Connect ↗</button>
+          <button type="button" class="btn-pill stone" onclick="loadAll()">Refresh</button>
+        </form>
         <div class="dock-group">
           <input id="global-q" placeholder="Search everything (tx, tasks, notes, WA, jobs...)" onkeydown="if(event.key==='Enter') runGlobalSearch()"/>
           <button class="btn-pill dark" onclick="runGlobalSearch()">Search</button>
@@ -814,6 +828,7 @@
 
       <div class="dark-anchor">
         <div class="dark-inner">
+          <img src="/logo.png" alt="ShikharOS" style="width:48px;height:48px;display:block;margin:0 auto 12px;object-fit:contain;"/>
           <h2>Connected to Gemini · 39 MCP Tools</h2>
           <p>Ask Gemini naturally across finance, splits, recurring bills, tasks, reminders, bookmarks, job applications, document expiries, contacts, WhatsApp, health, and habits.</p>
           <button class="btn-pill" onclick="showTab('gemini')">View Connection &amp; Tool Map ↗</button>
@@ -1068,6 +1083,7 @@
     <section id="tab-gemini" class="hidden">
       <div class="dark-anchor" style="margin-top: 8px;">
         <div class="dark-inner">
+          <img src="/logo.png" alt="ShikharOS" style="width:48px;height:48px;display:block;margin:0 auto 12px;object-fit:contain;"/>
           <h2>Connect to Gemini</h2>
           <p>StreamableHTTP MCP endpoint exposing 39 unified tools across Money, Tasks, Brain, Career, Health, CRM, WhatsApp &amp; Search.</p>
           <pre id="gemini-web-info" class="code-block"></pre>

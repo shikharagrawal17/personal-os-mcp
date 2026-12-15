@@ -116,8 +116,8 @@ def _render_consent_page(
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>Authorize PersonalOS MCP</title>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml"/>
+  <title>Authorize ShikharOS MCP</title>
+  <link rel="icon" href="/logo.png" type="image/png"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fragment+Mono&family=Libre+Baskerville:ital,wght@0,400;1,400&display=swap" rel="stylesheet"/>
@@ -138,7 +138,7 @@ def _render_consent_page(
 </head>
 <body>
   <div class="card">
-    <div class="mark"><svg width="36" height="36" viewBox="0 0 64 64" fill="none" style="border-radius:10px;flex-shrink:0"><rect width="64" height="64" rx="16" fill="#252A2C"/><ellipse cx="32" cy="34" rx="22" ry="12.5" transform="rotate(-24 32 34)" stroke="#CADCFC" stroke-opacity="0.45" stroke-width="1.8"/><path d="M14 45.5L27.5 23.5L34.5 33L40.5 25.5L50 45.5" stroke="#FF5900" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M40.5 21.5C34.5 17.5 23 18.8 22 25.8C21 32.8 42.5 31.8 42.5 39.8C42.5 47.2 28 48.8 21 43.2" stroke="#F8F6F3" stroke-width="4.8" stroke-linecap="round"/><path d="M32 9.5L33.9 14.6L39 16.5L33.9 18.4L32 23.5L30.1 18.4L25 16.5L30.1 14.6L32 9.5Z" fill="#FF5900"/></svg><div>Shikhar<span>OS</span></div></div>
+    <div class="mark"><img src="/logo.png" width="38" height="38" alt="ShikharOS" style="background:#252A2C;border-radius:10px;padding:4px;box-sizing:border-box;flex-shrink:0;object-fit:contain;"/><div>Shikhar<span>OS</span></div></div>
     <h1>Connect {html.escape(client_name)}</h1>
     <p>Authorize access to your <strong>PersonalOS</strong> MCP connector (39 unified tools across Money, Tasks, Brain, Career, CRM, WhatsApp &amp; Health).</p>
     <div class="scope">scope: {html.escape(scope)}</div>

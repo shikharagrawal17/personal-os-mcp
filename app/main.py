@@ -10,6 +10,7 @@ from .oauth import router as oauth_router
 
 STATIC_INDEX = Path(__file__).parent / "static" / "index.html"
 STATIC_FAVICON = Path(__file__).parent / "static" / "favicon.svg"
+STATIC_LOGO = Path(__file__).parent / "static" / "logo.png"
 
 
 @asynccontextmanager
@@ -25,9 +26,18 @@ app.include_router(oauth_router)
 app.add_middleware(McpAuthMiddleware)
 
 
+@app.get("/logo.png", include_in_schema=False)
+def logo_png():
+    if STATIC_LOGO.exists():
+        return Response(content=STATIC_LOGO.read_bytes(), media_type="image/png")
+    return Response(status_code=204)
+
+
 @app.get("/favicon.svg", include_in_schema=False)
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
+    if STATIC_LOGO.exists():
+        return Response(content=STATIC_LOGO.read_bytes(), media_type="image/png")
     if STATIC_FAVICON.exists():
         return Response(content=STATIC_FAVICON.read_text(encoding="utf-8"), media_type="image/svg+xml")
     return Response(status_code=204)

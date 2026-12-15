@@ -329,6 +329,13 @@ class MainActivity : Activity() {
         if (activeTab == "overview") {
             dashboardCardsBox.addView(buildHabitsCard(habits))
             val dark = UiTheme.cardContainer(this, UiTheme.cDarkCard, 20)
+            dark.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_launcher_foreground)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(UiTheme.dp(this@MainActivity, 52), UiTheme.dp(this@MainActivity, 52)).apply {
+                    bottomMargin = UiTheme.dp(this@MainActivity, 6)
+                }
+            })
             dark.addView(TextView(this).apply {
                 text = "Connected to Gemini · 39 Tools"
                 typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
