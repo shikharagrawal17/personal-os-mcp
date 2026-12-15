@@ -20,9 +20,11 @@ def parse_notification(title: str, body: str):
     match = AMOUNT.search(text)
     if not match:
         return None
-    direction = "credit" if CREDIT.search(text) else "debit" if DEBIT.search(text) else None
-    if not direction:
+    debit, credit = DEBIT.search(text), CREDIT.search(text)
+    if not debit and not credit:
         return None
+    # Bank SMS often mention both ("debited from A/c ... credited to VPA"); the first verb describes your account.
+    direction = "debit" if debit and (not credit or debit.start() < credit.start()) else "credit"
     ref = REF.search(text)
     merchant_match = MERCHANT.search(body or title)
     merchant = (merchant_match.group(1).strip(" .:-") if merchant_match else title.strip())[:160] or "Bank notification"

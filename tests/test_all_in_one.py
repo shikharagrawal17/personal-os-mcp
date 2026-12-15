@@ -49,7 +49,9 @@ if importlib.util.find_spec("mcp") is None:
     sys.modules["mcp.server.fastmcp"] = fastmcp_mod
     sys.modules["mcp.server.transport_security"] = transport_mod
 
-from app.api import app as api_app  # noqa: E402
+from fastapi import FastAPI  # noqa: E402
+from app.api import router  # noqa: E402
+from app.db import init_db  # noqa: E402
 from app import mcp_server  # noqa: E402
 
 API_HDR = {"Authorization": "Bearer test-api-token"}
@@ -58,6 +60,9 @@ DEV_HDR = {"Authorization": "Bearer test-device-token"}
 
 @pytest.fixture(scope="module")
 def client():
+    init_db()
+    api_app = FastAPI()
+    api_app.include_router(router)
     with TestClient(api_app) as c:
         yield c
 

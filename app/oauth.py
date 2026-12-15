@@ -2,7 +2,6 @@ import base64
 import hashlib
 import html
 import json
-import os
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
@@ -10,7 +9,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
-from .config import settings
+from .config import public_base_url, settings
 from .db import SessionLocal
 from .models import OAuthClient, OAuthCode, OAuthToken
 from .security import hash_token
@@ -19,15 +18,10 @@ router = APIRouter(tags=["oauth"])
 
 
 def _base_url(request: Request) -> str:
-    configured = settings.public_base_url.strip().rstrip("/")
-    if configured and configured != "http://localhost:8000":
-        return configured
-    render_url = os.environ.get("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
-    if render_url:
-        return render_url
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("x-forwarded-host", request.headers.get("host", "localhost:8000"))
-    return f"{proto}://{host}".rstrip("/")
+    return public_base_url(
+        request.headers.get("x-forwarded-proto", request.url.scheme),
+        request.headers.get("x-forwarded-host", request.headers.get("host", "localhost:8000")),
+    )
 
 
 def _verify_pkce(verifier: str, challenge: Optional[str], method: Optional[str]) -> bool:

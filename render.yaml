@@ -19,6 +19,8 @@ services:
         generateValue: true
       - key: DEFAULT_CURRENCY
         value: INR
+      - key: TIMEZONE
+        value: Asia/Kolkata
       - key: REDACT_RAW_NOTIFICATIONS
         value: "false"
 databases:

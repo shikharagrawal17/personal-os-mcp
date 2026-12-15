@@ -1,0 +1,38 @@
+from datetime import date, datetime, timezone
+
+from app.config import Settings, month_bounds_utc
+from app.parser import parse_notification
+from app.services import advance
+
+
+def test_monthly_advance_keeps_day_of_month():
+    assert advance(date(2026, 1, 31), "monthly") == date(2026, 2, 28)
+    assert advance(date(2026, 1, 15), "monthly") == date(2026, 2, 15)
+    assert advance(date(2026, 11, 30), "quarterly") == date(2027, 2, 28)
+    assert advance(date(2024, 2, 29), "yearly") == date(2025, 2, 28)
+    assert advance(datetime(2026, 3, 31, 9, 0, tzinfo=timezone.utc), "monthly") == datetime(2026, 4, 30, 9, 0, tzinfo=timezone.utc)
+    assert advance(date(2026, 1, 1), "weekly") == date(2026, 1, 8)
+
+
+def test_month_bounds_use_local_timezone():
+    target, start, end = month_bounds_utc("2026-12")
+    assert target == "2026-12"
+    assert start == datetime(2026, 11, 30, 18, 30, tzinfo=timezone.utc)
+    assert end == datetime(2026, 12, 31, 18, 30, tzinfo=timezone.utc)
+
+
+def test_debit_sms_mentioning_credit_is_debit():
+    p = parse_notification(
+        "HDFC Bank",
+        "Rs.450.00 debited from A/c XX1234 on 12-12-26 to VPA swiggy@icici. Credited to Swiggy",
+    )
+    assert p and p["direction"] == "debit"
+
+
+def test_insecure_defaults_detected():
+    assert "API_BEARER_TOKEN" in Settings(api_bearer_token="dev-api-token").insecure_defaults()
+    strong = Settings(
+        api_bearer_token="a" * 32, device_bearer_token="b" * 32,
+        mcp_bearer_token="c" * 32, oauth_admin_passcode="d" * 16,
+    )
+    assert strong.insecure_defaults() == []

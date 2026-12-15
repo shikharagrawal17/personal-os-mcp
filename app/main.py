@@ -3,18 +3,20 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, Response
 from .api import router as api_router
-from .config import settings
+from .config import is_public_deployment, settings
 from .db import init_db
 from .mcp_server import McpAuthMiddleware, mcp
 from .oauth import router as oauth_router
 
 STATIC_INDEX = Path(__file__).parent / "static" / "index.html"
-STATIC_FAVICON = Path(__file__).parent / "static" / "favicon.svg"
 STATIC_LOGO = Path(__file__).parent / "static" / "logo.png"
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    insecure = settings.insecure_defaults()
+    if insecure and is_public_deployment():
+        raise RuntimeError(f"Refusing to start on a public URL with default secrets: {', '.join(insecure)}")
     init_db()
     async with mcp.session_manager.run():
         yield
@@ -36,11 +38,7 @@ def logo_png():
 @app.get("/favicon.svg", include_in_schema=False)
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
-    if STATIC_LOGO.exists():
-        return Response(content=STATIC_LOGO.read_bytes(), media_type="image/png")
-    if STATIC_FAVICON.exists():
-        return Response(content=STATIC_FAVICON.read_text(encoding="utf-8"), media_type="image/svg+xml")
-    return Response(status_code=204)
+    return logo_png()
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)

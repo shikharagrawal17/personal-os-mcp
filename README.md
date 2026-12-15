@@ -27,7 +27,7 @@ Unified personal operating system: **FastAPI + SQLAlchemy (PostgreSQL / SQLite)*
 3. Open `http://localhost:8000` in your browser (enter `API_BEARER_TOKEN` to view the dashboard).
 
 ## Host with HTTPS & Connect to Gemini
-1. Deploy over HTTPS (`render.yaml` Blueprint included, or Cloud Run / `cloudflared` tunnel).
+1. Deploy over HTTPS (`render.yaml` Blueprint included, or a `cloudflared` tunnel via `scripts/run_tunnel.sh`). The server refuses to start on a public `https://` URL while any `dev-*` default secret is still in use. Set `TIMEZONE` (default `Asia/Kolkata`) so "today", budgets and month summaries follow your local calendar.
 2. In **Gemini Web/Mobile (`gemini.google.com`)**: **Settings → Connected Apps → Custom Apps → Add** `https://YOUR-HTTPS-HOST/mcp` and authorize via `OAUTH_ADMIN_PASSCODE`.
 3. **Gemini CLI:**
    ```bash
@@ -35,6 +35,12 @@ Unified personal operating system: **FastAPI + SQLAlchemy (PostgreSQL / SQLite)*
      --header "Authorization: Bearer YOUR_MCP_BEARER_TOKEN" \
      personal-os https://YOUR-HTTPS-HOST/mcp --scope user
    ```
+
+## Tests
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
 
 ## Android Companion (`android/`)
 Open `android/` in Android Studio or build with Gradle, configure your `https://` URL and `DEVICE_BEARER_TOKEN` in **Settings**, grant Notification Access for automatic bank/UPI ingestion, and share any link/text from other apps directly to **PersonalOS** to save Bookmarks, Notes, or Tasks.
