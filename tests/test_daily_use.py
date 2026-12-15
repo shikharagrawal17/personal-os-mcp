@@ -35,6 +35,13 @@ def test_incoming_transfer_is_credit():
     assert p and p["direction"] == "credit"
 
 
+def test_sent_by_you_is_debit_and_wrapped_sent_you_is_credit():
+    p = parse_notification("SBI", "Rs.300.00 sent by you to Ramesh via UPI Ref 987654321")
+    assert p and p["direction"] == "debit"
+    p = parse_notification("SBI", "Ramesh sent\nyou Rs.300.00 via UPI Ref 987654321")
+    assert p and p["direction"] == "credit"
+
+
 def test_insecure_defaults_detected():
     assert "API_BEARER_TOKEN" in Settings(api_bearer_token="dev-api-token").insecure_defaults()
     assert "API_BEARER_TOKEN" in Settings(api_bearer_token="replace-with-random-secret-one").insecure_defaults()
