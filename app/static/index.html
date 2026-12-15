@@ -730,7 +730,7 @@
       </div>
 
       <h1>Your whole life OS, synced with Gemini.</h1>
-      <p class="hero-sub">Money, subscriptions, IOUs, tasks, reminders, notes, bookmarks, doc expiries, jobs, CRM, WhatsApp, health, and habits behind one private MCP gateway.</p>
+      <p class="hero-sub">Money, subscriptions, IOUs, tasks, reminders, notes, bookmarks, WhatsApp, and habits behind one private MCP gateway.</p>
 
       <div class="dock">
         <form class="dock-group" onsubmit="event.preventDefault(); saveToken();">
@@ -751,10 +751,10 @@
         <button class="tab-btn active" data-tab="overview" onclick="showTab('overview')">Overview</button>
         <button class="tab-btn" data-tab="money" onclick="showTab('money')">Money &amp; Splits</button>
         <button class="tab-btn" data-tab="tasks" onclick="showTab('tasks')">Tasks &amp; Reminders</button>
-        <button class="tab-btn" data-tab="brain" onclick="showTab('brain')">Brain &amp; Vault</button>
-        <button class="tab-btn" data-tab="health" onclick="showTab('health')">Health &amp; Habits</button>
-        <button class="tab-btn" data-tab="career" onclick="showTab('career')">Career, CRM &amp; WA</button>
-        <button class="tab-btn" data-tab="gemini" onclick="showTab('gemini')">Gemini (39)</button>
+        <button class="tab-btn" data-tab="brain" onclick="showTab('brain')">Notes &amp; Links</button>
+        <button class="tab-btn" data-tab="health" onclick="showTab('health')">Habits</button>
+        <button class="tab-btn" data-tab="career" onclick="showTab('career')">WhatsApp</button>
+        <button class="tab-btn" data-tab="gemini" onclick="showTab('gemini')">Gemini (34)</button>
       </div>
     </div>
 
@@ -786,9 +786,6 @@
         <button class="kpi-tile" onclick="showTab('tasks')"><span class="kpi-label">Reminders</span><span class="kpi-val" id="count-rem">0</span></button>
         <button class="kpi-tile" onclick="showTab('brain')"><span class="kpi-label">Notes</span><span class="kpi-val" id="count-notes">0</span></button>
         <button class="kpi-tile" onclick="showTab('brain')"><span class="kpi-label">Unread Links</span><span class="kpi-val" id="count-bm">0</span></button>
-        <button class="kpi-tile" onclick="showTab('brain')"><span class="kpi-label">Docs Vault</span><span class="kpi-val" id="count-docs">0</span></button>
-        <button class="kpi-tile" onclick="showTab('career')"><span class="kpi-label">Jobs</span><span class="kpi-val" id="count-jobs">0</span></button>
-        <button class="kpi-tile" onclick="showTab('career')"><span class="kpi-label">CRM Overdue</span><span class="kpi-val" id="count-crm">0</span></button>
         <button class="kpi-tile" onclick="showTab('career')"><span class="kpi-label">WA Unread</span><span class="kpi-val" id="count-wa">0</span></button>
         <button class="kpi-tile" onclick="showTab('health')"><span class="kpi-label">Habits</span><span class="kpi-val" id="count-hab">0</span></button>
       </div>
@@ -818,19 +815,16 @@
 
         <div class="card">
           <div class="card-header">
-            <div><h3 class="card-title">Career, WhatsApp &amp; CRM</h3><p class="card-desc">Applications, synced chats &amp; overdue pings</p></div>
+            <div><h3 class="card-title">WhatsApp Inbox</h3><p class="card-desc">Unread chats &amp; messages that need action</p></div>
             <button class="circle-arrow" onclick="showTab('career')">→</button>
           </div>
-          <div class="sub-block-label">Pipeline &amp; Catch-ups</div>
-          <div id="overview-jobs" class="stack"><div class="empty">Waiting for connection...</div></div>
-          <div id="overview-crm" class="stack"></div>
-          <div class="sub-block-label">Recent WhatsApp</div>
-          <div id="overview-wa" class="stack"><div class="empty">No WhatsApp messages synced yet.</div></div>
+          <div class="sub-block-label">Unread by Chat</div>
+          <div id="overview-wa" class="stack"><div class="empty">No unread WhatsApp messages.</div></div>
         </div>
 
         <div class="card">
           <div class="card-header">
-            <div><h3 class="card-title">Brain, Vault &amp; Wellness</h3><p class="card-desc">Pinned notes &amp; daily habit streaks</p></div>
+            <div><h3 class="card-title">Notes &amp; Habits</h3><p class="card-desc">Pinned notes &amp; daily habit streaks</p></div>
             <button class="circle-arrow" onclick="showTab('brain')">→</button>
           </div>
           <div class="sub-block-label">Recent Notes</div>
@@ -843,8 +837,8 @@
       <div class="dark-anchor">
         <div class="dark-inner">
           <img src="/logo.png" alt="ShikharOS" style="width:48px;height:48px;display:block;margin:0 auto 12px;object-fit:contain;"/>
-          <h2>Connected to Gemini · 39 MCP Tools</h2>
-          <p>Ask Gemini naturally across finance, splits, recurring bills, tasks, reminders, bookmarks, job applications, document expiries, contacts, WhatsApp, health, and habits.</p>
+          <h2>Connected to Gemini · 34 MCP Tools</h2>
+          <p>Ask Gemini naturally across finance, splits, recurring bills, tasks, reminders, notes, bookmarks, WhatsApp, and habits.</p>
           <button class="btn-pill" onclick="showTab('gemini')">View Connection &amp; Tool Map ↗</button>
         </div>
       </div>
@@ -943,7 +937,7 @@
             <input id="rem-title" class="field" placeholder="Reminder title"/>
             <div class="form-row">
               <input id="rem-due" class="field" type="datetime-local"/>
-              <select id="rem-rec" class="field"><option value="">One-time</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
+              <select id="rem-rec" class="field"><option value="">One-time</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly (renewals)</option></select>
             </div>
             <input id="rem-notes" class="field" placeholder="Notes (optional)"/>
             <button class="btn-pill dark" onclick="addRem()">Create Reminder ↗</button>
@@ -955,7 +949,7 @@
 
     <!-- BRAIN & VAULT -->
     <section id="tab-brain" class="hidden">
-      <div class="sec-head"><p class="micro-label">Knowledge &amp; Docs</p><h2>Second Brain &amp; Expiry Vault</h2></div>
+      <div class="sec-head"><p class="micro-label">Knowledge</p><h2>Second Brain</h2></div>
       <div class="grid-2">
         <div class="card">
           <div class="card-header"><div><h3 class="card-title">Personal Notes</h3><p class="card-desc">Quick notes, snippets &amp; ideas</p></div></div>
@@ -979,27 +973,12 @@
           <div id="bm-list" class="stack"><div class="empty">No bookmarks saved.</div></div>
         </div>
 
-        <div class="card full">
-          <div class="card-header"><div><h3 class="card-title">Document Expiry Vault</h3><p class="card-desc">Renewal dates &amp; 30-day expiry alerts (Passport, Insurance, License, Tax)</p></div></div>
-          <div class="form-grid">
-            <div class="form-row">
-              <input id="doc-title" class="field" placeholder="Document (e.g. Passport, Term Insurance)"/>
-              <select id="doc-type" class="field"><option value="passport">Passport</option><option value="insurance">Insurance</option><option value="license">License</option><option value="tax">Tax / Filing</option><option value="warranty">Warranty</option><option value="other">Other</option></select>
-            </div>
-            <div class="form-row">
-              <input id="doc-exp" class="field" type="date"/>
-              <input id="doc-notes" class="field" placeholder="Notes (e.g. Renewal portal)"/>
-            </div>
-            <button class="btn-pill" onclick="addDoc()">Save Expiry Item ↗</button>
-          </div>
-          <div id="doc-list" class="stack"><div class="empty">No document expiries tracked.</div></div>
-        </div>
       </div>
     </section>
 
-    <!-- HEALTH & HABITS -->
+    <!-- HABITS -->
     <section id="tab-health" class="hidden">
-      <div class="sec-head"><p class="micro-label">Wellness &amp; Consistency</p><h2>Health &amp; Daily Habits</h2></div>
+      <div class="sec-head"><p class="micro-label">Consistency</p><h2>Daily Habits</h2><p class="card-desc">Track sleep, workouts or steps as habits too (e.g. "Workout", target 30, unit mins).</p></div>
       <div class="grid-2">
         <div class="card">
           <div class="card-header"><div><h3 class="card-title">Daily Habits</h3><p class="card-desc">Targets &amp; consecutive streaks</p></div></div>
@@ -1029,68 +1008,22 @@
           <div id="hab-list" class="stack"><div class="empty">No habits loaded.</div></div>
         </div>
 
-        <div class="card">
-          <div class="card-header"><div><h3 class="card-title">Health &amp; Fitness Logs</h3><p class="card-desc">14-day rolling averages</p></div></div>
-          <div class="form-grid">
-            <div class="form-row">
-              <select id="hl-metric" class="field">
-                <option value="sleep_hrs">Sleep (hrs)</option>
-                <option value="workout">Workout (mins)</option>
-                <option value="steps">Steps</option>
-                <option value="weight_kg">Weight (kg)</option>
-                <option value="mood">Mood (1-5)</option>
-              </select>
-              <input id="hl-val" class="field" type="number" step="0.1" placeholder="Value"/>
-            </div>
-            <input id="hl-notes" class="field" placeholder="Notes (e.g. Upper body + 5km run)"/>
-            <button class="btn-pill dark" onclick="logHealth()">Log Health Metric ↗</button>
-          </div>
-          <div id="health-list" class="stack"><div class="empty">No health metrics logged.</div></div>
-        </div>
       </div>
     </section>
 
-    <!-- CAREER, CRM & WHATSAPP -->
+    <!-- WHATSAPP -->
     <section id="tab-career" class="hidden">
-      <div class="sec-head"><p class="micro-label">Growth, Network &amp; Chats</p><h2>Career, Personal CRM &amp; WhatsApp</h2></div>
+      <div class="sec-head"><p class="micro-label">Chats</p><h2>WhatsApp</h2></div>
       <div class="grid-2">
         <div class="card">
-          <div class="card-header"><div><h3 class="card-title">Job Applications</h3><p class="card-desc">Track applications, interviews &amp; follow-ups</p></div></div>
-          <div class="form-grid">
-            <div class="form-row">
-              <input id="job-company" class="field" placeholder="Company (e.g. Point72)"/>
-              <input id="job-role" class="field" placeholder="Role (e.g. Software Engineer)"/>
-            </div>
-            <div class="form-row">
-              <select id="job-status" class="field"><option value="applied">Applied</option><option value="saved">Saved</option><option value="oa">OA</option><option value="interview">Interview</option><option value="offer">Offer</option><option value="rejected">Rejected</option></select>
-              <input id="job-url" class="field" placeholder="Posting / Tracker URL"/>
-            </div>
-            <button class="btn-pill" onclick="addJob()">Save Application ↗</button>
-          </div>
-          <div id="job-list" class="stack"><div class="empty">No applications tracked.</div></div>
+          <div class="card-header"><div><h3 class="card-title">Inbox</h3><p class="card-desc">Unread messages grouped by chat</p></div></div>
+          <div id="wa-inbox" class="stack"><div class="empty">No unread WhatsApp messages.</div></div>
+          <div id="wa-muted" class="item-meta"></div>
         </div>
 
         <div class="card">
-          <div class="card-header"><div><h3 class="card-title">Personal CRM</h3><p class="card-desc">Mentors, recruiters &amp; peers — WhatsApp auto-updates last contact</p></div></div>
-          <div class="form-grid">
-            <div class="form-row">
-              <input id="crm-name" class="field" placeholder="Name"/>
-              <input id="crm-company" class="field" placeholder="Company / Context"/>
-            </div>
-            <div class="form-row">
-              <div class="field-wrap">
-                <label class="field-label" for="crm-rel">Relationship</label>
-                <select id="crm-rel" class="field"><option value="mentor">Mentor</option><option value="recruiter">Recruiter</option><option value="colleague">Colleague</option><option value="friend">Friend</option><option value="family">Family</option></select>
-              </div>
-              <div class="field-wrap">
-                <label class="field-label" for="crm-cadence">Ping Cadence (Days)</label>
-                <input id="crm-cadence" class="field" type="number" value="45" placeholder="45"/>
-              </div>
-            </div>
-            <input id="crm-notes" class="field" placeholder="Last discussion / follow-up note"/>
-            <button class="btn-pill dark" onclick="addContact()">Save Contact ↗</button>
-          </div>
-          <div id="crm-list" class="stack"><div class="empty">No contacts saved.</div></div>
+          <div class="card-header"><div><h3 class="card-title">Needs Action</h3><p class="card-desc">Money asks, plans with a time &amp; requests (last 7 days)</p></div></div>
+          <div id="wa-actions" class="stack"><div class="empty">Nothing needs action.</div></div>
         </div>
 
         <div class="card full">
@@ -1120,7 +1053,7 @@
         <div class="dark-inner">
           <img src="/logo.png" alt="ShikharOS" style="width:48px;height:48px;display:block;margin:0 auto 12px;object-fit:contain;"/>
           <h2>Connect to Gemini</h2>
-          <p>StreamableHTTP MCP endpoint exposing 39 unified tools across Money, Tasks, Brain, Career, Health, CRM, WhatsApp &amp; Search.</p>
+          <p>StreamableHTTP MCP endpoint exposing 34 unified tools across Money, Tasks, Brain, Habits, WhatsApp &amp; Search.</p>
           <pre id="gemini-web-info" class="code-block"></pre>
           <pre id="gemini-cli-info" class="code-block"></pre>
         </div>
@@ -1129,9 +1062,10 @@
       <div class="info-stack">
         <div class="info-row"><span>Money &amp; Splits (11)</span><code>get_transactions, add_expense, recategorize_transaction, monthly_spending, set_budget, budget_status, add_subscription, list_subscriptions, add_split, split_balances, settle_split</code></div>
         <div class="info-row"><span>Tasks &amp; Reminders (6)</span><code>create_reminder, list_reminders, complete_reminder, add_task, list_tasks, update_task_status</code></div>
-        <div class="info-row"><span>Brain &amp; Vault (8)</span><code>save_note, search_notes, list_notes, save_bookmark, list_bookmarks, mark_bookmark_read, add_doc_expiry, list_doc_expiries</code></div>
-        <div class="info-row"><span>Health, Career &amp; CRM (9)</span><code>log_habit, habit_streaks, log_health, health_summary, log_job_application, list_job_applications, update_job_status, upsert_contact, contacts_to_ping</code></div>
-        <div class="info-row"><span>WhatsApp &amp; Cross-OS (5)</span><code>list_whatsapp_messages, search_whatsapp, mark_whatsapp_read, search_everything, daily_briefing</code></div>
+        <div class="info-row"><span>Brain (6)</span><code>save_note, search_notes, list_notes, save_bookmark, list_bookmarks, mark_bookmark_read</code></div>
+        <div class="info-row"><span>Habits (2)</span><code>log_habit, habit_streaks</code></div>
+        <div class="info-row"><span>WhatsApp (7)</span><code>whatsapp_inbox, whatsapp_action_items, whatsapp_to_task, mute_whatsapp_chat, list_whatsapp_messages, search_whatsapp, mark_whatsapp_read</code></div>
+        <div class="info-row"><span>Cross-OS (2)</span><code>search_everything, daily_briefing</code></div>
         <div class="info-row"><span>Android Ingest</span><code id="android-ingest-url">/v1/ingest/notification</code></div>
       </div>
     </section>
@@ -1213,16 +1147,15 @@
       }
       try {
         const waFilter = (document.getElementById("wa-filter")?.value || "").trim();
-        const [txs, budStatus, rems, notes, habs, tasks, subs, splitData, bms, health, jobs, docs, crm, waMsgs] = await Promise.all([
+        const [txs, budStatus, rems, notes, habs, tasks, subs, splitData, bms, waInbox, waMsgs] = await Promise.all([
           api("/v1/transactions?limit=25"), api("/v1/budgets/status"), api("/v1/reminders"), api("/v1/notes"),
           api("/v1/habits"), api("/v1/tasks"), api("/v1/subscriptions"), api("/v1/splits"),
-          api("/v1/bookmarks"), api("/v1/health/logs"), api("/v1/jobs"), api("/v1/docs-vault"), api("/v1/contacts"),
+          api("/v1/bookmarks"), api("/v1/whatsapp/inbox"),
           api("/v1/whatsapp?limit=30" + (waFilter ? "&q=" + encodeURIComponent(waFilter) : ""))
         ]);
         hasSyncedOnce = true;
 
         const splitBal = splitData.summary || { net_balance: "0", total_owed_to_me: "0", total_i_owe: "0", balances: [] };
-        const overdueCrm = crm.filter(c => c.overdue);
         document.getElementById("count-tx").textContent = txs.length;
         document.getElementById("count-subs").textContent = subs.length;
         document.getElementById("count-splits").textContent = `${splitBal.currency || "INR"} ${splitBal.net_balance}`;
@@ -1230,10 +1163,7 @@
         document.getElementById("count-rem").textContent = rems.length;
         document.getElementById("count-notes").textContent = notes.length;
         document.getElementById("count-bm").textContent = bms.filter(b => !b.read).length;
-        document.getElementById("count-docs").textContent = docs.length;
-        document.getElementById("count-jobs").textContent = jobs.length;
-        document.getElementById("count-crm").textContent = overdueCrm.length;
-        document.getElementById("count-wa").textContent = waMsgs.filter(m => !m.read).length;
+        document.getElementById("count-wa").textContent = waInbox.chats.reduce((n, c) => n + c.unread, 0);
         document.getElementById("count-hab").textContent = habs.length;
 
         const budHtml = renderBudgetHtml(budStatus);
@@ -1266,30 +1196,19 @@
           return `<div class="item-bar"><div class="item-main"><div class="item-title"><a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${esc(b.title)}</a></div><div class="item-meta">${esc(b.tags || b.url)}</div></div>${b.read?'<span class="tag-pill good">Read</span>':`<button class="btn-pill dark sm" onclick="readBm(${Number(b.id)})">Read</button>`}</div>`;
         }).join("") : "<div class='empty'>No bookmarks saved.</div>";
 
-        document.getElementById("doc-list").innerHTML = docs.length ? docs.map(d => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(d.title)}</div><div class="item-meta">${esc(d.doc_type)} · Expires: ${esc(d.expiry_date || 'N/A')}</div></div><span class="tag-pill ${d.expiring_soon?'bad':'good'}">${d.days_left!==null?d.days_left+'d left':'Tracked'}</span></div>`).join("") : "<div class='empty'>No document expiries tracked.</div>";
-
         const habHtml = habs.length ? habs.map(h => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(h.name)}</div><div class="item-meta">Streak: ${esc(h.streak_days)}d · Target: ${esc(h.target_per_day)} ${esc(h.unit)}</div></div><span class="tag-pill">${esc(h.today_count)} / ${esc(h.target_per_day)}</span></div>`).join("") : "<div class='empty'>No habits tracked yet.</div>";
         document.getElementById("hab-list").innerHTML = habHtml;
         document.getElementById("overview-hab").innerHTML = habHtml;
 
-        const avgs = health.averages || [], hlogs = health.logs || [];
-        document.getElementById("health-list").innerHTML =
-          (avgs.length ? avgs.map(a => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(a.metric)} (14d avg)</div><div class="item-meta">${a.entries} entries · Latest: ${a.latest} ${esc(a.unit)}</div></div><span class="tag-pill good">${a.average} ${esc(a.unit)}</span></div>`).join("") : "<div class='empty'>No health logs yet.</div>")
-          + hlogs.slice(0, 6).map(l => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(l.metric)}: ${l.value} ${esc(l.unit)}</div><div class="item-meta">${esc(l.log_date)} ${l.notes?'· '+esc(l.notes):''}</div></div></div>`).join("");
-
-        const jobHtml = jobs.length ? jobs.map(j => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(j.company)} — ${esc(j.role)}</div><div class="item-meta">${esc(j.status)}${j.follow_up_date?' · Follow up '+esc(j.follow_up_date):''}</div></div><span class="tag-pill">${esc(j.status.toUpperCase())}</span></div>`).join("") : "<div class='empty'>No applications tracked.</div>";
-        document.getElementById("job-list").innerHTML = jobHtml;
-        document.getElementById("overview-jobs").innerHTML = jobs.slice(0, 3).map(j => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(j.company)} — ${esc(j.role)}</div><div class="item-meta">${esc(j.status)}</div></div><span class="tag-pill">${esc(j.status)}</span></div>`).join("") || "<div class='empty'>No jobs tracked yet.</div>";
-
-        const crmHtml = crm.length ? crm.map(c => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(c.name)} ${c.company?'('+esc(c.company)+')':''}</div><div class="item-meta">${esc(c.relationship)} · Last: ${esc(c.last_contacted||'Never')}</div></div><span class="tag-pill ${c.overdue?'warn':'good'}">${c.overdue?'Ping Due':'Recent'}</span></div>`).join("") : "<div class='empty'>No contacts saved.</div>";
-        document.getElementById("crm-list").innerHTML = crmHtml;
-        document.getElementById("overview-crm").innerHTML = overdueCrm.slice(0, 3).map(c => `<div class="item-bar"><div class="item-main"><div class="item-title">Ping ${esc(c.name)}</div><div class="item-meta">${esc(c.relationship)} · ${c.days_since_contact!==null?c.days_since_contact+'d ago':'Never'}</div></div><span class="tag-pill warn">Due</span></div>`).join("");
-
-        const waHtml = waMsgs.length ? waMsgs.map(m => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(m.chat_name)}${m.is_group && m.sender !== m.chat_name ? ' · ' + esc(m.sender) : ''}</div><div class="item-meta">${esc(m.body)}</div><div class="item-meta">${new Date(m.received_at).toLocaleString()}</div></div>${m.read?'<span class="tag-pill good">Read</span>':`<button class="btn-pill dark sm" onclick="markWaRead(${Number(m.id)})">Read</button>`}</div>`).join("") : "<div class='empty'>No WhatsApp messages synced yet.</div>";
+        const waHtml = waMsgs.length ? waMsgs.map(m => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(m.chat_name)}${m.is_group && m.sender !== m.chat_name ? ' · ' + esc(m.sender) : ''}</div><div class="item-meta">${esc(m.body)}</div><div class="item-meta">${new Date(m.received_at).toLocaleString()}</div></div><div class="item-actions"><button class="btn-pill stone sm" onclick="waToTask(${Number(m.id)})">→ Task</button>${m.read?'<span class="tag-pill good">Read</span>':`<button class="btn-pill dark sm" onclick="markWaRead(${Number(m.id)})">Read</button>`}</div></div>`).join("") : "<div class='empty'>No WhatsApp messages synced yet.</div>";
         document.getElementById("wa-list").innerHTML = waHtml;
-        document.getElementById("overview-wa").innerHTML = waMsgs.slice(0, 3).map(m => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(m.chat_name)}</div><div class="item-meta">${esc(m.body.slice(0, 90))}</div></div>${m.read?'<span class="tag-pill good">Read</span>':`<button class="btn-pill dark sm" onclick="markWaRead(${Number(m.id)})">Read</button>`}</div>`).join("") || "<div class='empty'>No WhatsApp messages synced yet.</div>";
+        const chatHtml = (c) => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(c.chat_name)} <span class="tag-pill">${Number(c.unread)}</span>${c.action_items ? ` <span class="tag-pill warn">${Number(c.action_items)} action</span>` : ""}</div><div class="item-meta">${c.is_group && c.last_sender !== c.chat_name ? esc(c.last_sender) + ": " : ""}${esc(c.last_message.slice(0, 120))}</div><div class="item-meta">${new Date(c.last_at).toLocaleString()}</div></div><div class="item-actions"><button class="btn-pill stone sm" data-chat="${esc(c.chat_name)}" onclick="muteWa(this.dataset.chat)">Mute</button><button class="btn-pill dark sm" data-chat="${esc(c.chat_name)}" onclick="markWaChatRead(this.dataset.chat)">Read</button></div></div>`;
+        document.getElementById("wa-inbox").innerHTML = waInbox.chats.length ? waInbox.chats.map(chatHtml).join("") : "<div class='empty'>No unread WhatsApp messages.</div>";
+        document.getElementById("wa-muted").innerHTML = waInbox.muted.length ? "Muted: " + waInbox.muted.map(c => `${esc(c)} <a href="#" data-chat="${esc(c)}" onclick="muteWa(this.dataset.chat, false); return false;">unmute</a>`).join(" · ") : "";
+        document.getElementById("wa-actions").innerHTML = waInbox.action_items.length ? waInbox.action_items.map(m => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(m.chat_name)}${m.is_group && m.sender !== m.chat_name ? ' · ' + esc(m.sender) : ''} ${m.kinds.map(k => `<span class="tag-pill warn">${esc(k)}</span>`).join(" ")}</div><div class="item-meta">${esc(m.body.slice(0, 160))}</div></div><button class="btn-pill dark sm" onclick="waToTask(${Number(m.id)})">→ Task</button></div>`).join("") : "<div class='empty'>Nothing needs action.</div>";
+        document.getElementById("overview-wa").innerHTML = waInbox.chats.slice(0, 4).map(chatHtml).join("") || "<div class='empty'>No unread WhatsApp messages.</div>";
 
-        setBanner(`Synced · ${txs.length} tx · ${tasks.length} tasks · ${rems.length} reminders · ${subs.length} bills · ${waMsgs.length} WA · ${jobs.length} jobs · ${notes.length} notes`, "ok");
+        setBanner(`Synced · ${txs.length} tx · ${tasks.length} tasks · ${rems.length} reminders · ${subs.length} bills · ${waMsgs.length} WA · ${notes.length} notes`, "ok");
       } catch (e) { setBanner(`Sync error: ${e.message}`, "err"); }
     }
 
@@ -1391,33 +1310,15 @@
       postReload("/v1/bookmarks", { title: document.getElementById("bm-title").value.trim() || url, url, tags: document.getElementById("bm-tags").value }, "POST", ["bm-title", "bm-url", "bm-tags"]);
     };
     const readBm = (id) => postReload(`/v1/bookmarks/${id}/read`, null, "PATCH");
-    const addDoc = () => {
-      const title = document.getElementById("doc-title").value.trim();
-      if (!title) return setBanner("Enter a document title.", "err");
-      postReload("/v1/docs-vault", { title, doc_type: document.getElementById("doc-type").value, expiry_date: document.getElementById("doc-exp").value || null, notes: document.getElementById("doc-notes").value }, "POST", ["doc-title", "doc-notes"]);
-    };
     const logHab = () => {
       const name = document.getElementById("hab-name").value.trim();
       if (!name) return setBanner("Enter a habit name.", "err");
       postReload("/v1/habits/log", { name, count: parseInt(document.getElementById("hab-count").value || "1", 10), target_per_day: parseInt(document.getElementById("hab-target").value || "1", 10), unit: document.getElementById("hab-unit").value || "times" }, "POST", ["hab-name"]);
     };
-    const logHealth = () => {
-      const val = parseFloat(document.getElementById("hl-val").value);
-      if (Number.isNaN(val)) return setBanner("Enter a numeric health value.", "err");
-      postReload("/v1/health/logs", { metric: document.getElementById("hl-metric").value, value: val, notes: document.getElementById("hl-notes").value }, "POST", ["hl-val", "hl-notes"]);
-    };
-    const addJob = () => {
-      const company = document.getElementById("job-company").value.trim();
-      const role = document.getElementById("job-role").value.trim();
-      if (!company || !role) return setBanner("Enter both company and role.", "err");
-      postReload("/v1/jobs", { company, role, status: document.getElementById("job-status").value, url: document.getElementById("job-url").value }, "POST", ["job-company", "job-role", "job-url"]);
-    };
-    const addContact = () => {
-      const name = document.getElementById("crm-name").value.trim();
-      if (!name) return setBanner("Enter a contact name.", "err");
-      postReload("/v1/contacts", { name, company: document.getElementById("crm-company").value, relationship: document.getElementById("crm-rel").value, cadence_days: parseInt(document.getElementById("crm-cadence").value || "45", 10), notes: document.getElementById("crm-notes").value }, "POST", ["crm-name", "crm-company", "crm-notes"]);
-    };
     const markWaRead = (id = null) => postReload("/v1/whatsapp/read", id ? { message_id: id } : {}, "PATCH");
+    const markWaChatRead = (chat) => postReload("/v1/whatsapp/read", { chat }, "PATCH");
+    const muteWa = (chat, muted = true) => postReload("/v1/whatsapp/mute", { chat, muted });
+    const waToTask = (id) => postReload(`/v1/whatsapp/${id}/to-task`, {});
     const dedupWa = () => postReload("/v1/whatsapp/dedup", null, "POST");
     const importWa = () => {
       const txt = document.getElementById("wa-export").value.trim();

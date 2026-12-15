@@ -52,7 +52,7 @@ if importlib.util.find_spec("mcp") is None:
 from fastapi import FastAPI  # noqa: E402
 from app.api import router  # noqa: E402
 from app.db import init_db  # noqa: E402
-from app import mcp_server  # noqa: E402
+from app import mcp_server, services  # noqa: E402
 
 API_HDR = {"Authorization": "Bearer test-api-token"}
 DEV_HDR = {"Authorization": "Bearer test-device-token"}
@@ -112,7 +112,7 @@ def test_rest_tasks_subs_splits(client):
     assert settled["settled_count"] == 1
 
 
-def test_rest_bookmarks_docs_health_jobs_crm(client):
+def test_rest_bookmarks(client):
     # Bookmarks
     bm = client.post(
         "/v1/bookmarks",
@@ -125,54 +125,11 @@ def test_rest_bookmarks_docs_health_jobs_crm(client):
     assert read_resp["updated"] is True
     assert read_resp["bookmark"]["read"] is True
 
-    # Document Expiry Vault
-    exp = (date.today() + timedelta(days=20)).isoformat()
-    doc = client.post(
-        "/v1/docs-vault",
-        headers=API_HDR,
-        json={"title": "Passport", "doc_type": "id", "expiry_date": exp, "reminder_days_before": 30},
-    ).json()
-    assert doc["id"] > 0
-    assert doc["expiring_soon"] is True
-    assert len(client.get("/v1/docs-vault?within_days=30", headers=API_HDR).json()) >= 1
-
-    # Health Logs
-    hl = client.post(
-        "/v1/health/logs",
-        headers=API_HDR,
-        json={"metric": "sleep_hrs", "value": 7.5, "notes": "Rested"},
-    ).json()
-    assert hl["id"] > 0
-    hsum = client.get("/v1/health/logs?days=14", headers=API_HDR).json()
-    assert any(x["metric"] == "sleep_hrs" and x["average"] == 7.5 for x in hsum["averages"])
-
-    # Jobs
-    job = client.post(
-        "/v1/jobs",
-        headers=API_HDR,
-        json={"company": "Point72", "role": "Software Engineer - Data & AI", "status": "applied", "fit_score": 92},
-    ).json()
-    assert job["id"] > 0
-    upd = client.patch(f"/v1/jobs/{job['id']}/status", headers=API_HDR, json={"status": "interview"}).json()
-    assert upd["updated"] is True
-    assert upd["job"]["status"] == "interview"
-
-    # Personal CRM
-    old_ping = (date.today() - timedelta(days=60)).isoformat()
-    c = client.post(
-        "/v1/contacts",
-        headers=API_HDR,
-        json={"name": "Meera", "relationship": "mentor", "company": "Stripe", "last_contacted": old_ping, "cadence_days": 30},
-    ).json()
-    assert c["id"] > 0
-    overdue = client.get("/v1/contacts?only_overdue=true", headers=API_HDR).json()
-    assert any(x["name"] == "Meera" and x["overdue"] for x in overdue)
-
 
 def test_rest_search_briefing_and_device_dashboard(client):
-    search = client.get("/v1/search?q=Point72", headers=API_HDR)
+    search = client.get("/v1/search?q=MCP", headers=API_HDR)
     assert search.status_code == 200
-    assert len(search.json()["results"]["jobs"]) >= 1
+    assert len(search.json()["results"]["bookmarks"]) >= 1
 
     briefing = client.get("/v1/briefing", headers=API_HDR)
     assert briefing.status_code == 200
@@ -192,22 +149,17 @@ def test_rest_search_briefing_and_device_dashboard(client):
         "split_summary",
         "splits",
         "bookmarks",
-        "health_summary",
-        "health_logs",
-        "jobs",
-        "docs",
-        "contacts",
+        "whatsapp_inbox",
         "briefing",
     ):
         assert key in body
 
-    dev_search = client.get("/v1/device/search?q=Passport", headers=DEV_HDR)
+    dev_search = client.get("/v1/device/search?q=MCP", headers=DEV_HDR)
     assert dev_search.status_code == 200
-    assert len(dev_search.json()["results"]["docs"]) >= 1
+    assert len(dev_search.json()["results"]["bookmarks"]) >= 1
 
 
-def test_whatsapp_ingest_crm_export_and_read(client):
-    # Direct WhatsApp message from existing CRM contact "Meera" updates last_contacted
+def test_whatsapp_ingest_export_and_read(client):
     wa1 = client.post(
         "/v1/ingest/notification",
         headers=DEV_HDR,
@@ -221,7 +173,6 @@ def test_whatsapp_ingest_crm_export_and_read(client):
     )
     assert wa1.status_code == 200
     assert wa1.json()["accepted"] is True
-    assert wa1.json()["crm_updated"] is True
 
     # Group message with conversation_title
     wa_grp = client.post(
@@ -338,9 +289,9 @@ def test_whatsapp_ingest_crm_export_and_read(client):
     assert read_res["marked_read"] >= 1
 
 
-def test_mcp_tools_all_39_registered_and_working():
+def test_mcp_tools_all_registered_and_working():
     if _REGISTERED_TOOLS:
-        assert len(_REGISTERED_TOOLS) == 39
+        assert len(_REGISTERED_TOOLS) == 34
 
     # Verify list-returning MCP tools wrap results in dicts (not bare lists) for Gemini MCP compatibility
     tx_res = mcp_server.get_transactions(limit=20)
@@ -367,9 +318,6 @@ def test_mcp_tools_all_39_registered_and_working():
     hab_res = mcp_server.habit_streaks()
     assert isinstance(hab_res, dict) and hab_res["count"] >= 1
 
-    hl = mcp_server.log_health("steps", 9200)
-    assert hl["id"] > 0
-    assert any(x["metric"] == "steps" for x in mcp_server.health_summary(days=14)["averages"])
 
     res = mcp_server.search_everything("FastAPI")
     assert len(res["results"]["bookmarks"]) >= 1
@@ -385,3 +333,60 @@ def test_mcp_tools_all_39_registered_and_working():
     brief = mcp_server.daily_briefing()
     assert "generated_at" in brief
     assert "unread_whatsapp" in brief
+
+
+def test_whatsapp_inbox_actions_mute_and_to_task(client):
+    def ingest(title, text, eid, conv=""):
+        return client.post(
+            "/v1/ingest/notification",
+            headers=DEV_HDR,
+            json={
+                "package_name": "com.whatsapp",
+                "title": title,
+                "text": text,
+                "conversation_title": conv,
+                "posted_at": f"{date.today().isoformat()}T11:00:00Z",
+                "event_id": eid,
+            },
+        ).json()
+
+    assert ingest("Mom", "Please pay the electricity bill Rs 1200 by tomorrow", "wa-act-1")["accepted"] is True
+    assert ingest("Mom", "Also call me tonight", "wa-act-2")["accepted"] is True
+    assert ingest("Memes: Ankit", "lol", "wa-act-3", conv="Memes")["accepted"] is True
+
+    inbox = client.get("/v1/whatsapp/inbox", headers=API_HDR).json()
+    mom = next(c for c in inbox["chats"] if c["chat_name"] == "Mom")
+    assert mom["unread"] >= 2 and mom["action_items"] >= 2
+    bill = next(i for i in inbox["action_items"] if "electricity" in i["body"])
+    assert {"money", "time", "request"} <= set(bill["kinds"])
+
+    muted = client.post("/v1/whatsapp/mute", headers=API_HDR, json={"chat": "Memes"}).json()
+    assert muted["muted"] is True and muted["marked_read"] >= 1
+    assert ingest("Memes: Ankit", "another meme", "wa-act-4", conv="Memes")["reason"] == "muted"
+    assert all(c["chat_name"] != "Memes" for c in client.get("/v1/device/whatsapp/inbox", headers=DEV_HDR).json()["chats"])
+    client.post("/v1/whatsapp/mute", headers=API_HDR, json={"chat": "Memes", "muted": False})
+    assert ingest("Memes: Ankit", "back again", "wa-act-5", conv="Memes")["accepted"] is True
+
+    task = client.post(f"/v1/whatsapp/{bill['id']}/to-task", headers=API_HDR).json()
+    assert task["created"] is True
+    assert task["task"]["project"] == "WhatsApp"
+    assert task["task"]["title"].startswith("Mom: Please pay")
+    assert client.post("/v1/whatsapp/999999/to-task", headers=API_HDR).status_code == 404
+
+    tools = mcp_server.whatsapp_inbox()
+    assert tools["total_unread"] >= 1
+    assert mcp_server.whatsapp_action_items(days=2)["count"] >= 1
+
+
+def test_whatsapp_mute_unmute_non_ascii_chat(client):
+    assert client.post("/v1/whatsapp/mute", headers=API_HDR, json={"chat": "Élodie"}).json()["muted"] is True
+    assert "élodie" in services.muted_whatsapp_chats()
+    client.post("/v1/whatsapp/mute", headers=API_HDR, json={"chat": "ÉLODIE", "muted": False})
+    assert "élodie" not in services.muted_whatsapp_chats()
+
+
+def test_list_tasks_mixes_dated_and_undated_tasks():
+    services.create_task(title="Undated P3", priority="P3")
+    services.create_task(title="Dated P3", priority="P3", due_at="2030-01-01T09:00:00+05:30")
+    titles = [x["title"] for x in services.list_tasks(priority="P3")]
+    assert titles.index("Dated P3") < titles.index("Undated P3")

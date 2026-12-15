@@ -126,7 +126,7 @@ def settle_split(person: str = "", split_id: int = 0) -> dict:
 
 @mcp.tool()
 def create_reminder(title: str, due_at: str, notes: str = "", recurrence: str = "") -> dict:
-    """Create a reminder; due_at is ISO-8601 (include the timezone offset, e.g. +05:30). Optional recurrence: daily, weekly, monthly."""
+    """Create a reminder; due_at is ISO-8601 (include the timezone offset, e.g. +05:30). Optional recurrence: daily, weekly, monthly, yearly (use yearly for passport/insurance renewals)."""
     return {"created": True, **services.create_reminder(title=title, due_at=due_at, notes=notes, recurrence=recurrence)}
 
 
@@ -163,7 +163,7 @@ def update_task_status(task_id: int, status: str) -> dict:
     return services.update_task_status(task_id=task_id, status=status)
 
 
-# ---------------- Second Brain (Notes, Bookmarks, Document Vault) ----------------
+# ---------------- Second Brain (Notes, Bookmarks) ----------------
 
 @mcp.tool()
 def save_note(title: str, content: str, tags: str = "", pinned: bool = False) -> dict:
@@ -204,26 +204,7 @@ def mark_bookmark_read(bookmark_id: int) -> dict:
     return services.mark_bookmark_read(bookmark_id)
 
 
-@mcp.tool()
-def add_doc_expiry(title: str, doc_type: str = "other", expiry_date: str = "", reminder_days_before: int = 30, notes: str = "") -> dict:
-    """Track renewal/expiry dates for Passport, License, Insurance, Tax, or Warranties (YYYY-MM-DD)."""
-    return services.add_doc_expiry(
-        title=title,
-        doc_type=doc_type,
-        expiry_date=expiry_date or None,
-        reminder_days_before=reminder_days_before,
-        notes=notes,
-    )
-
-
-@mcp.tool()
-def list_doc_expiries(within_days: int = 0) -> dict:
-    """List tracked document expiry dates; pass within_days > 0 to filter upcoming expiries."""
-    items = services.list_doc_expiries(within_days=within_days if within_days > 0 else None)
-    return {"count": len(items), "docs": items}
-
-
-# ---------------- Habits & Health ----------------
+# ---------------- Habits ----------------
 
 @mcp.tool()
 def log_habit(name: str, count: int = 1, target_per_day: int = 1, unit: str = "times", notes: str = "") -> dict:
@@ -238,85 +219,7 @@ def habit_streaks() -> dict:
     return {"count": len(items), "habits": items}
 
 
-@mcp.tool()
-def log_health(metric: str, value: float, unit: str = "", notes: str = "", log_date: str = "") -> dict:
-    """Log health/fitness metric (e.g. sleep_hrs, workout, weight_kg, steps, mood)."""
-    return services.log_health(metric=metric, value=value, unit=unit, notes=notes, log_date=log_date or None)
-
-
-@mcp.tool()
-def health_summary(days: int = 14) -> dict:
-    """Get averages and recent health/fitness logs over the last N days."""
-    return services.health_summary(days=days)
-
-
-# ---------------- Career & Personal CRM ----------------
-
-@mcp.tool()
-def log_job_application(
-    company: str,
-    role: str,
-    location: str = "",
-    status: str = "applied",
-    url: str = "",
-    fit_score: int = 0,
-    follow_up_date: str = "",
-    notes: str = "",
-) -> dict:
-    """Track a job application (status: saved, applied, oa, interview, offer, rejected)."""
-    return services.log_job_application(
-        company=company,
-        role=role,
-        location=location,
-        status=status,
-        url=url,
-        fit_score=fit_score,
-        follow_up_date=follow_up_date or None,
-        notes=notes,
-    )
-
-
-@mcp.tool()
-def list_job_applications(status: str = "all") -> dict:
-    """List tracked job applications and interview pipelines."""
-    items = services.list_job_applications(status=status)
-    return {"count": len(items), "jobs": items}
-
-
-@mcp.tool()
-def update_job_status(job_id: int, status: str, notes: str = "") -> dict:
-    """Update a tracked job application status (saved, applied, oa, interview, offer, rejected)."""
-    return services.update_job_status(job_id=job_id, status=status, notes=notes)
-
-
-@mcp.tool()
-def upsert_contact(
-    name: str,
-    relationship: str = "peer",
-    company: str = "",
-    contact_info: str = "",
-    last_contacted: str = "",
-    cadence_days: int = 45,
-    notes: str = "",
-) -> dict:
-    """Add or update a person in your Personal CRM and record last contact date (YYYY-MM-DD)."""
-    return services.upsert_contact(
-        name=name,
-        relationship=relationship,
-        company=company,
-        contact_info=contact_info,
-        last_contacted=last_contacted or None,
-        cadence_days=cadence_days,
-        notes=notes,
-    )
-
-
-@mcp.tool()
-def contacts_to_ping(only_overdue: bool = True) -> dict:
-    """List CRM contacts due for a catch-up message (or all contacts when only_overdue=false)."""
-    items = services.list_contacts(only_overdue=only_overdue)
-    return {"count": len(items), "contacts": items}
-
+# ---------------- WhatsApp ----------------
 
 @mcp.tool()
 def list_whatsapp_messages(limit: int = 30, chat: str = "", unread_only: bool = False) -> dict:
@@ -338,16 +241,42 @@ def mark_whatsapp_read(message_id: int = 0, chat: str = "") -> dict:
     return services.mark_whatsapp_read(message_id=message_id if message_id > 0 else None, chat=chat or None)
 
 
+@mcp.tool()
+def whatsapp_inbox() -> dict:
+    """What did I miss on WhatsApp? Unread messages grouped per chat with counts, last message, and likely action items."""
+    chats = services.whatsapp_inbox()
+    return {"chats": chats, "total_unread": sum(c["unread"] for c in chats)}
+
+
+@mcp.tool()
+def whatsapp_action_items(days: int = 7) -> dict:
+    """WhatsApp messages from the last N days that look like asks: money requests, plans with a time, or explicit requests."""
+    items = services.whatsapp_action_items(days=days)
+    return {"count": len(items), "items": items}
+
+
+@mcp.tool()
+def whatsapp_to_task(message_id: int, priority: str = "P2", due_at: str = "") -> dict:
+    """Turn a WhatsApp message into a task (project WhatsApp) and mark it read. due_at is optional ISO-8601."""
+    return services.whatsapp_to_task(message_id, priority=priority, due_at=due_at or None)
+
+
+@mcp.tool()
+def mute_whatsapp_chat(chat: str, muted: bool = True) -> dict:
+    """Stop (or resume) syncing a noisy WhatsApp chat or group; muting also marks its unread messages read."""
+    return services.set_whatsapp_chat_muted(chat, muted)
+
+
 # ---------------- Cross-OS Search & Unified Briefing ----------------
 
 @mcp.tool()
 def search_everything(query: str, limit: int = 25) -> dict:
-    """Universal search across transactions, tasks, reminders, notes, bookmarks, subscriptions, splits, jobs, docs, contacts, and WhatsApp."""
+    """Universal search across transactions, tasks, reminders, notes, bookmarks, subscriptions, splits, and WhatsApp."""
     return services.search_everything(query=query, limit=limit)
 
 
 @mcp.tool()
 def daily_briefing() -> dict:
-    """Return a unified personal briefing across spend, open tasks, reminders, upcoming bills, IOUs, reading list, jobs, expiring docs, CRM, habits, and health."""
+    """Return a unified personal briefing across spend, open tasks, reminders, upcoming bills, IOUs, reading list, WhatsApp inbox and action items, pinned notes, and habits."""
     return services.unified_briefing()
 
