@@ -799,12 +799,12 @@ def _wa_action_kinds(body: str) -> List[str]:
 
 
 def whatsapp_action_items(days: int = 7, limit: int = 30) -> List[Dict[str, Any]]:
-    """Recent WhatsApp messages that look like asks: money requests, plans with a time, or explicit requests."""
+    """Recent unread WhatsApp messages that look like asks: money requests, plans with a time, or explicit requests."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=max(days, 1))
     with SessionLocal() as db:
         rows = db.scalars(
             select(WhatsAppMessage)
-            .where(WhatsAppMessage.received_at >= cutoff)
+            .where(WhatsAppMessage.received_at >= cutoff, WhatsAppMessage.read.is_(False))
             .order_by(WhatsAppMessage.received_at.desc(), WhatsAppMessage.id.desc())
             .limit(500)
         ).all()
@@ -826,7 +826,12 @@ def whatsapp_to_task(message_id: int, priority: str = "P2", due_at: Optional[str
         who = row.sender if not row.is_group or row.sender == row.chat_name else f"{row.sender} ({row.chat_name})"
         first_line = (row.body.splitlines() or [""])[0]
         title = f"{who}: {first_line}"[:240]
-        notes = f"From WhatsApp {row.chat_name} at {_iso_utc(row.received_at)}\n\n{row.body}"
+        notes = f"From WhatsApp {row.chat_name} at {_iso_utc(row.received_at)} (message #{row.id})\n\n{row.body}"
+    with SessionLocal() as db:
+        existing = db.scalar(select(Task).where(Task.project == "WhatsApp", Task.notes == notes.strip()).limit(1))
+        if existing:
+            mark_whatsapp_read(message_id=message_id)
+            return {"created": False, "existing": True, "task": _task_dict(existing)}
     task = create_task(title=title, project="WhatsApp", priority=priority, due_at=due_at, notes=notes)
     mark_whatsapp_read(message_id=message_id)
     return {"created": True, "task": task}

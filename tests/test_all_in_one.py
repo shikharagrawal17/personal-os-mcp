@@ -371,6 +371,9 @@ def test_whatsapp_inbox_actions_mute_and_to_task(client):
     assert task["created"] is True
     assert task["task"]["project"] == "WhatsApp"
     assert task["task"]["title"].startswith("Mom: Please pay")
+    again = client.post(f"/v1/whatsapp/{bill['id']}/to-task", headers=API_HDR).json()
+    assert again["existing"] is True and again["task"]["id"] == task["task"]["id"]
+    assert all(i["id"] != bill["id"] for i in client.get("/v1/whatsapp/inbox", headers=API_HDR).json()["action_items"])
     assert client.post("/v1/whatsapp/999999/to-task", headers=API_HDR).status_code == 404
 
     tools = mcp_server.whatsapp_inbox()
