@@ -9,8 +9,8 @@ MERCHANT = re.compile(
     r"(?:\bat\b|\bto\b|\bfrom\b|\btowards\b|\bvia\b)\s+([A-Za-z0-9 &._*-]{2,45}?)(?=\s*(?:\bon\b|\bvia\b|\bref\b|\bupi\b|\bfor\b|\.|\n|$))",
     re.I,
 )
-DEBIT = re.compile(r"debited|spent|purchase|paid|payment of|sent|withdrawn|charged", re.I)
-CREDIT = re.compile(r"credited|received|refund|cashback|deposited", re.I)
+DEBIT = re.compile(r"debited|spent|purchase|paid|payment of|\bsent\b(?!\s+(?:you|to\s+you)\b|\s+by\b(?!\s*:?\s*you\b))|withdrawn|charged", re.I)
+CREDIT = re.compile(r"credited|received|refund|cashback|deposited|\bsent\s+(?:you|to\s+you)\b|\bsent\s+by\b(?!\s*:?\s*you\b)", re.I)
 
 
 def parse_notification(title: str, body: str):
@@ -20,9 +20,11 @@ def parse_notification(title: str, body: str):
     match = AMOUNT.search(text)
     if not match:
         return None
-    direction = "credit" if CREDIT.search(text) else "debit" if DEBIT.search(text) else None
-    if not direction:
+    debit, credit = DEBIT.search(text), CREDIT.search(text)
+    if not debit and not credit:
         return None
+    # Bank SMS often mention both ("debited from A/c ... credited to VPA"); the first verb describes your account.
+    direction = "debit" if debit and (not credit or debit.start() < credit.start()) else "credit"
     ref = REF.search(text)
     merchant_match = MERCHANT.search(body or title)
     merchant = (merchant_match.group(1).strip(" .:-") if merchant_match else title.strip())[:160] or "Bank notification"

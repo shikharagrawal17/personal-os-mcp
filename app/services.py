@@ -1,3 +1,4 @@
+import calendar
 import hashlib
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -5,7 +6,8 @@ from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from sqlalchemy import func, or_, select
 from .categorizer import infer_category
-from .config import settings
+from .config import LOCAL_TZ, local_today, month_bounds_utc, settings
+from .push import notify_devices_sync_reminders
 from .db import SessionLocal
 from .models import (
     Bookmark,
@@ -25,7 +27,10 @@ from .models import (
     WhatsAppMessage,
 )
 
-CADENCE_DAYS = {"weekly": 7, "monthly": 30, "quarterly": 90, "yearly": 365}
+CADENCE_MONTHS = {"monthly": 1, "quarterly": 3, "yearly": 12}
+CADENCES = ("daily", "weekly", "monthly", "quarterly", "yearly")
+SUB_CADENCES = ("weekly", "monthly", "quarterly", "yearly")
+REMINDER_RECURRENCES = ("daily", "weekly", "monthly")
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
 
@@ -44,6 +49,264 @@ def _parse_dt(val: Optional[str]) -> Optional[datetime]:
         raw = raw[:-1] + "+00:00"
     dt = datetime.fromisoformat(raw)
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def advance(value, cadence: str):
+    """Advance a date/datetime by one cadence step, keeping the same day-of-month for monthly cadences."""
+    if cadence == "daily":
+        return value + timedelta(days=1)
+    if cadence == "weekly":
+        return value + timedelta(days=7)
+    months = CADENCE_MONTHS.get(cadence, 1)
+    total = value.month - 1 + months
+    year, month = value.year + total // 12, total % 12 + 1
+    return value.replace(year=year, month=month, day=min(value.day, calendar.monthrange(year, month)[1]))
+
+
+# ---------------- Transactions & Budgets ----------------
+
+def _iso_utc(value: Optional[datetime]) -> Optional[str]:
+    """SQLite drops tzinfo; stored datetimes are UTC, so always emit an explicit offset for clients."""
+    if value is None:
+        return None
+    return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
+
+
+def _tx_dict(r: Transaction) -> Dict[str, Any]:
+    return {
+        "id": r.id,
+        "amount": str(r.amount),
+        "currency": r.currency,
+        "direction": r.direction,
+        "merchant": r.merchant,
+        "category": r.category,
+        "source": r.source,
+        "is_recurring": r.is_recurring,
+        "occurred_at": _iso_utc(r.occurred_at),
+    }
+
+
+def list_transactions(limit: int = 100, direction: str = "all", category: str = "") -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        stmt = select(Transaction).order_by(Transaction.occurred_at.desc()).limit(min(max(limit, 1), 500))
+        if direction in ("debit", "credit"):
+            stmt = stmt.where(Transaction.direction == direction)
+        if category.strip():
+            stmt = stmt.where(func.lower(Transaction.category) == category.strip().lower())
+        return [_tx_dict(r) for r in db.scalars(stmt).all()]
+
+
+def add_transaction(
+    *,
+    amount: Any,
+    merchant: str = "Unknown",
+    category: str = "",
+    direction: str = "debit",
+    occurred_at: Optional[datetime] = None,
+    source: str = "manual",
+) -> Dict[str, Any]:
+    if direction not in ("debit", "credit"):
+        raise ValueError("direction must be debit or credit")
+    clean_merchant = (merchant or "Unknown").strip()[:160] or "Unknown"
+    with SessionLocal() as db:
+        row = Transaction(
+            amount=Decimal(str(amount)),
+            currency=settings.default_currency,
+            direction=direction,
+            merchant=clean_merchant,
+            category=(category.strip() or infer_category(clean_merchant))[:80],
+            source=source,
+            occurred_at=occurred_at or datetime.now(timezone.utc),
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return _tx_dict(row)
+
+
+def recategorize_transaction(transaction_id: int, category: str) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        row = db.get(Transaction, transaction_id)
+        if not row:
+            return {"updated": False, "error": "Transaction not found"}
+        row.category = category.strip()[:80] or "Uncategorised"
+        db.commit()
+        return {"updated": True, "id": row.id, "category": row.category}
+
+
+def monthly_summary(month: str) -> Dict[str, Any]:
+    target, start, end = month_bounds_utc(month)
+    with SessionLocal() as db:
+        rows = db.execute(
+            select(Transaction.category, Transaction.direction, func.sum(Transaction.amount))
+            .where(Transaction.occurred_at >= start, Transaction.occurred_at < end)
+            .group_by(Transaction.category, Transaction.direction)
+        ).all()
+        return {"month": target, "totals": [{"category": c, "direction": d, "amount": str(a)} for c, d, a in rows]}
+
+
+def list_budgets() -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        return [
+            {"id": b.id, "category": b.category, "monthly_limit": str(b.monthly_limit), "currency": b.currency}
+            for b in db.scalars(select(Budget).order_by(Budget.category.asc())).all()
+        ]
+
+
+def upsert_budget(category: str, monthly_limit: Any) -> Dict[str, Any]:
+    cat = category.strip()[:80]
+    limit = Decimal(str(monthly_limit))
+    with SessionLocal() as db:
+        row = db.scalar(select(Budget).where(func.lower(Budget.category) == cat.lower()))
+        if row:
+            row.monthly_limit = limit
+        else:
+            row = Budget(category=cat, monthly_limit=limit, currency=settings.default_currency)
+            db.add(row)
+        db.commit()
+        db.refresh(row)
+        return {"id": row.id, "category": row.category, "monthly_limit": str(row.monthly_limit)}
+
+
+def budget_status(month: str = "") -> Dict[str, Any]:
+    target, start, end = month_bounds_utc(month)
+    with SessionLocal() as db:
+        budgets = db.scalars(select(Budget).order_by(Budget.category.asc())).all()
+        spent_rows = db.execute(
+            select(Transaction.category, func.sum(Transaction.amount))
+            .where(Transaction.direction == "debit", Transaction.occurred_at >= start, Transaction.occurred_at < end)
+            .group_by(Transaction.category)
+        ).all()
+        spent_map = {c.lower(): a for c, a in spent_rows}
+        items = []
+        for b in budgets:
+            spent = spent_map.get(b.category.lower(), Decimal("0"))
+            pct = float((spent / b.monthly_limit) * 100) if b.monthly_limit > 0 else 0.0
+            items.append(
+                {
+                    "category": b.category,
+                    "currency": b.currency,
+                    "limit": str(b.monthly_limit),
+                    "spent": str(spent),
+                    "remaining": str(b.monthly_limit - spent),
+                    "percent_used": round(pct, 1),
+                    "over_budget": spent > b.monthly_limit,
+                }
+            )
+        return {"month": target, "budgets": items}
+
+
+# ---------------- Reminders ----------------
+
+def _reminder_dict(r: Reminder) -> Dict[str, Any]:
+    return {
+        "id": r.id,
+        "title": r.title,
+        "due_at": _iso_utc(r.due_at),
+        "notes": r.notes,
+        "recurrence": r.recurrence,
+        "completed": r.completed,
+    }
+
+
+def create_reminder(*, title: str, due_at: Any, notes: Optional[str] = None, recurrence: Optional[str] = None) -> Dict[str, Any]:
+    when = due_at if isinstance(due_at, datetime) else _parse_dt(due_at)
+    if when is None:
+        raise ValueError("due_at is required (ISO-8601)")
+    when = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    rec = (recurrence or "").strip().lower()
+    with SessionLocal() as db:
+        row = Reminder(
+            title=title.strip()[:240],
+            due_at=when,
+            notes=(notes or "").strip() or None,
+            recurrence=rec if rec in REMINDER_RECURRENCES else None,
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        result = _reminder_dict(row)
+    result["push"] = notify_devices_sync_reminders(
+        reminder_id=result["id"], title=result["title"], due_at=result["due_at"], notes=result["notes"] or ""
+    )
+    return result
+
+
+def list_reminders(include_completed: bool = False, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        stmt = select(Reminder).order_by(Reminder.due_at.asc())
+        if limit:
+            stmt = stmt.limit(limit)
+        if not include_completed:
+            stmt = stmt.where(Reminder.completed.is_(False))
+        return [_reminder_dict(r) for r in db.scalars(stmt).all()]
+
+
+def complete_reminder(reminder_id: int) -> Optional[Dict[str, Any]]:
+    with SessionLocal() as db:
+        row = db.get(Reminder, reminder_id)
+        if not row:
+            return None
+        row.completed = True
+        next_id = None
+        if row.recurrence:
+            due = row.due_at if row.due_at.tzinfo else row.due_at.replace(tzinfo=timezone.utc)
+            next_due = advance(due.astimezone(LOCAL_TZ), row.recurrence).astimezone(timezone.utc)
+            nxt = Reminder(title=row.title, due_at=next_due, notes=row.notes, recurrence=row.recurrence)
+            db.add(nxt)
+            db.flush()
+            next_id = nxt.id
+        db.commit()
+    notify_devices_sync_reminders()
+    return {"id": reminder_id, "completed": True, "next_reminder_id": next_id}
+
+
+# ---------------- Notes ----------------
+
+def _note_dict(n: Note) -> Dict[str, Any]:
+    return {"id": n.id, "title": n.title, "content": n.content, "tags": n.tags, "pinned": n.pinned}
+
+
+def save_note(*, title: str, content: str, tags: str = "", pinned: bool = False) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        row = Note(title=title.strip()[:200], content=content, tags=tags.strip()[:240], pinned=pinned)
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return _note_dict(row)
+
+
+def list_notes(q: str = "", limit: int = 100) -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        stmt = select(Note).order_by(Note.pinned.desc(), Note.updated_at.desc()).limit(min(max(limit, 1), 100))
+        if q.strip():
+            like = f"%{q.strip()}%"
+            stmt = stmt.where(or_(Note.title.ilike(like), Note.content.ilike(like), Note.tags.ilike(like)))
+        return [_note_dict(n) for n in db.scalars(stmt).all()]
+
+
+# ---------------- Habits ----------------
+
+def log_habit(*, name: str, count: int = 1, target_per_day: int = 1, unit: str = "times", notes: Optional[str] = None) -> Dict[str, Any]:
+    clean_name = name.strip()[:120]
+    today = local_today()
+    with SessionLocal() as db:
+        habit = db.scalar(select(Habit).where(func.lower(Habit.name) == clean_name.lower()))
+        if not habit:
+            habit = Habit(name=clean_name, target_per_day=max(target_per_day, 1), unit=(unit or "times")[:40])
+            db.add(habit)
+            db.flush()
+        log = db.scalar(select(HabitLog).where(HabitLog.habit_id == habit.id, HabitLog.log_date == today))
+        clean_notes = (notes or "").strip()[:240] or None
+        if log:
+            log.count += count
+            if clean_notes:
+                log.notes = clean_notes
+        else:
+            log = HabitLog(habit_id=habit.id, log_date=today, count=count, notes=clean_notes)
+            db.add(log)
+        db.commit()
+        return {"habit": habit.name, "date": today.isoformat(), "count": log.count, "target": habit.target_per_day, "unit": habit.unit}
 
 
 # ---------------- Tasks ----------------
@@ -127,8 +390,8 @@ def upsert_subscription(
     notes: str = "",
 ) -> Dict[str, Any]:
     clean_name = name.strip()[:140]
-    cad = cadence.strip().lower() if cadence.strip().lower() in CADENCE_DAYS else "monthly"
-    due = _parse_date(next_due_date, default=date.today() + timedelta(days=CADENCE_DAYS[cad]))
+    cad = cadence.strip().lower() if cadence.strip().lower() in SUB_CADENCES else "monthly"
+    due = _parse_date(next_due_date, default=advance(local_today(), cad))
     cat = category.strip() or infer_category(clean_name)
     with SessionLocal() as db:
         row = db.scalar(select(Subscription).where(func.lower(Subscription.name) == clean_name.lower()))
@@ -160,7 +423,7 @@ def upsert_subscription(
 
 
 def _sub_dict(r: Subscription) -> Dict[str, Any]:
-    days_until = (r.next_due_date - date.today()).days
+    days_until = (r.next_due_date - local_today()).days
     return {
         "id": r.id,
         "name": r.name,
@@ -182,7 +445,7 @@ def list_subscriptions(within_days: Optional[int] = None, include_inactive: bool
         if not include_inactive:
             stmt = stmt.where(Subscription.active.is_(True))
         if within_days is not None:
-            cutoff = date.today() + timedelta(days=max(within_days, 0))
+            cutoff = local_today() + timedelta(days=max(within_days, 0))
             stmt = stmt.where(Subscription.next_due_date <= cutoff)
         return [_sub_dict(r) for r in db.scalars(stmt).all()]
 
@@ -207,7 +470,7 @@ def advance_subscription_cycle(sub_id: int, record_expense: bool = True) -> Dict
             db.add(tx)
             db.flush()
             tx_id = tx.id
-        row.next_due_date = row.next_due_date + timedelta(days=CADENCE_DAYS.get(row.cadence, 30))
+        row.next_due_date = advance(row.next_due_date, row.cadence)
         db.commit()
         db.refresh(row)
         return {"updated": True, "transaction_id": tx_id, "subscription": _sub_dict(row)}
@@ -403,7 +666,7 @@ def log_health(
     notes: str = "",
     log_date: Optional[str] = None,
 ) -> Dict[str, Any]:
-    d = _parse_date(log_date, default=date.today())
+    d = _parse_date(log_date, default=local_today())
     clean_metric = metric.strip().lower()[:60]
     default_units = {"sleep_hrs": "hrs", "weight_kg": "kg", "steps": "steps", "workout": "mins", "mood": "/5"}
     resolved_unit = unit.strip()[:32] or default_units.get(clean_metric, "")
@@ -429,7 +692,7 @@ def log_health(
 
 
 def health_summary(days: int = 14) -> Dict[str, Any]:
-    cutoff = date.today() - timedelta(days=max(days, 1))
+    cutoff = local_today() - timedelta(days=max(days, 1))
     with SessionLocal() as db:
         rows = db.scalars(
             select(HealthLog).where(HealthLog.log_date >= cutoff).order_by(HealthLog.log_date.desc(), HealthLog.id.desc())
@@ -478,7 +741,7 @@ def log_job_application(
 ) -> Dict[str, Any]:
     valid = {"saved", "applied", "oa", "interview", "offer", "rejected"}
     st = status.strip().lower() if status.strip().lower() in valid else "applied"
-    fdate = _parse_date(follow_up_date, default=(date.today() + timedelta(days=7) if st == "applied" else None))
+    fdate = _parse_date(follow_up_date, default=(local_today() + timedelta(days=7) if st == "applied" else None))
     with SessionLocal() as db:
         row = JobApplication(
             company=company.strip()[:140],
@@ -561,7 +824,7 @@ def add_doc_expiry(
 
 
 def _doc_dict(r: DocVaultItem) -> Dict[str, Any]:
-    days_left = (r.expiry_date - date.today()).days if r.expiry_date else None
+    days_left = (r.expiry_date - local_today()).days if r.expiry_date else None
     return {
         "id": r.id,
         "title": r.title,
@@ -578,7 +841,7 @@ def list_doc_expiries(within_days: Optional[int] = None) -> List[Dict[str, Any]]
     with SessionLocal() as db:
         stmt = select(DocVaultItem).order_by(DocVaultItem.expiry_date.asc()).limit(100)
         if within_days is not None:
-            cutoff = date.today() + timedelta(days=max(within_days, 0))
+            cutoff = local_today() + timedelta(days=max(within_days, 0))
             stmt = stmt.where(DocVaultItem.expiry_date.is_not(None), DocVaultItem.expiry_date <= cutoff)
         return [_doc_dict(r) for r in db.scalars(stmt).all()]
 
@@ -596,7 +859,7 @@ def upsert_contact(
     notes: str = "",
 ) -> Dict[str, Any]:
     clean = name.strip()[:140]
-    lc = _parse_date(last_contacted, default=date.today())
+    lc = _parse_date(last_contacted, default=local_today())
     with SessionLocal() as db:
         row = db.scalar(select(Contact).where(func.lower(Contact.name) == clean.lower()))
         if row:
@@ -626,7 +889,7 @@ def upsert_contact(
 
 
 def _contact_dict(r: Contact) -> Dict[str, Any]:
-    days_since = (date.today() - r.last_contacted).days if r.last_contacted else None
+    days_since = (local_today() - r.last_contacted).days if r.last_contacted else None
     overdue = days_since is None or days_since >= r.cadence_days
     return {
         "id": r.id,
@@ -653,7 +916,7 @@ def list_contacts(only_overdue: bool = False) -> List[Dict[str, Any]]:
 # ---------------- Habits Helper ----------------
 
 def compute_habit_streaks() -> List[Dict[str, Any]]:
-    today = date.today()
+    today = local_today()
     with SessionLocal() as db:
         habits = db.scalars(select(Habit).order_by(Habit.name.asc())).all()
         results = []
@@ -1015,11 +1278,8 @@ def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
 
 def unified_briefing() -> Dict[str, Any]:
     now = datetime.now(timezone.utc)
-    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    _, month_start, _ = month_bounds_utc()
     with SessionLocal() as db:
-        upcoming = db.scalars(
-            select(Reminder).where(Reminder.completed.is_(False)).order_by(Reminder.due_at.asc()).limit(10)
-        ).all()
         month_spend = db.scalar(
             select(func.coalesce(func.sum(Transaction.amount), 0)).where(
                 Transaction.direction == "debit", Transaction.occurred_at >= month_start
@@ -1031,7 +1291,7 @@ def unified_briefing() -> Dict[str, Any]:
         "generated_at": now.isoformat(),
         "month_to_date_spending": str(month_spend or 0),
         "currency": settings.default_currency,
-        "upcoming_reminders": [{"id": r.id, "title": r.title, "due_at": r.due_at.isoformat()} for r in upcoming],
+        "upcoming_reminders": list_reminders(limit=10),
         "open_tasks": list_tasks(status="open")[:10],
         "upcoming_subscriptions": list_subscriptions(within_days=7),
         "split_summary": split_balances(),
