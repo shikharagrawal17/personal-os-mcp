@@ -729,19 +729,19 @@ def set_whatsapp_chat_muted(chat: str, muted: bool = True) -> Dict[str, Any]:
     name = (chat or "").strip()[:180]
     if not name:
         return {"updated": False, "error": "chat is required"}
+    key = name.lower()
     with SessionLocal() as db:
-        row = db.scalar(select(WhatsAppMutedChat).where(func.lower(WhatsAppMutedChat.chat_name) == name.lower()))
+        row = next((r for r in db.scalars(select(WhatsAppMutedChat)).all() if r.chat_name.lower() == key), None)
         if muted and not row:
             db.add(WhatsAppMutedChat(chat_name=name))
         elif not muted and row:
             db.delete(row)
         cleared = 0
         if muted:
-            for r in db.scalars(
-                select(WhatsAppMessage).where(func.lower(WhatsAppMessage.chat_name) == name.lower(), WhatsAppMessage.read.is_(False))
-            ).all():
-                r.read = True
-                cleared += 1
+            for r in db.scalars(select(WhatsAppMessage).where(WhatsAppMessage.read.is_(False))).all():
+                if r.chat_name.lower() == key:
+                    r.read = True
+                    cleared += 1
         db.commit()
     return {"updated": True, "chat": name, "muted": muted, "marked_read": cleared}
 

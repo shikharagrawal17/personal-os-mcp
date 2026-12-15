@@ -52,7 +52,7 @@ if importlib.util.find_spec("mcp") is None:
 from fastapi import FastAPI  # noqa: E402
 from app.api import router  # noqa: E402
 from app.db import init_db  # noqa: E402
-from app import mcp_server  # noqa: E402
+from app import mcp_server, services  # noqa: E402
 
 API_HDR = {"Authorization": "Bearer test-api-token"}
 DEV_HDR = {"Authorization": "Bearer test-device-token"}
@@ -376,3 +376,10 @@ def test_whatsapp_inbox_actions_mute_and_to_task(client):
     tools = mcp_server.whatsapp_inbox()
     assert tools["total_unread"] >= 1
     assert mcp_server.whatsapp_action_items(days=2)["count"] >= 1
+
+
+def test_whatsapp_mute_unmute_non_ascii_chat(client):
+    assert client.post("/v1/whatsapp/mute", headers=API_HDR, json={"chat": "Élodie"}).json()["muted"] is True
+    assert "élodie" in services.muted_whatsapp_chats()
+    client.post("/v1/whatsapp/mute", headers=API_HDR, json={"chat": "ÉLODIE", "muted": False})
+    assert "élodie" not in services.muted_whatsapp_chats()
