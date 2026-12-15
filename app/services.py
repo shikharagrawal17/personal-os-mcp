@@ -226,9 +226,11 @@ def create_reminder(*, title: str, due_at: Any, notes: Optional[str] = None, rec
     return result
 
 
-def list_reminders(include_completed: bool = False, limit: int = 500) -> List[Dict[str, Any]]:
+def list_reminders(include_completed: bool = False, limit: Optional[int] = None) -> List[Dict[str, Any]]:
     with SessionLocal() as db:
-        stmt = select(Reminder).order_by(Reminder.due_at.asc()).limit(limit)
+        stmt = select(Reminder).order_by(Reminder.due_at.asc())
+        if limit:
+            stmt = stmt.limit(limit)
         if not include_completed:
             stmt = stmt.where(Reminder.completed.is_(False))
         return [_reminder_dict(r) for r in db.scalars(stmt).all()]
