@@ -321,6 +321,20 @@ def ping_device(device_id: str = "", message: str = "Find My Device ping from Ge
     return services.ping_device(target_device_id=device_id, message=message, source_device_name="Gemini")
 
 
+@mcp.tool()
+def list_drops(limit: int = 15) -> dict:
+    """List recent AirDrop-style files/photos dropped across Mac, Android, and Web."""
+    items = services.list_drops(limit=limit)
+    return {"count": len(items), "drops": items}
+
+
+@mcp.tool()
+def list_mirrored_notifications(limit: int = 15) -> dict:
+    """List recent Android notifications mirrored to Mac & Web (WhatsApp, Finance, Phone alerts)."""
+    items = services.list_mirrored_notifications(limit=limit)
+    return {"count": len(items), "notifications": items}
+
+
 # ---------------- Cross-OS Search & Unified Briefing ----------------
 
 @mcp.tool()

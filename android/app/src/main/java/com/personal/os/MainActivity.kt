@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -15,10 +16,14 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.PowerManager
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.text.InputType
 import android.text.TextUtils
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -298,7 +303,9 @@ class MainActivity : Activity() {
         }
         if (activeTab == "continuity") {
             dashboardCardsBox.addView(buildContinuityCard(continuity, compact = false))
+            dashboardCardsBox.addView(buildDropsCard(continuity))
             dashboardCardsBox.addView(buildHandoffCard(continuity))
+            dashboardCardsBox.addView(buildMirroredNotifCard(continuity))
             dashboardCardsBox.addView(buildDevicesCard(continuity))
         }
         if (activeTab == "overview" || activeTab == "tasks") {
@@ -336,7 +343,7 @@ class MainActivity : Activity() {
                 }
             })
             dark.addView(TextView(this).apply {
-                text = "Connected to Gemini · 40 Tools"
+                text = "Connected to Gemini · 42 Tools"
                 typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
                 textSize = 22f
                 setTextColor(UiTheme.cIce)
@@ -782,10 +789,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun sendDeviceHeartbeat() {
+    private fun sendDeviceHeartbeat(force: Boolean = false) {
         val base = Config.url(this)
         val tok = Config.token(this)
         if (!base.startsWith("https://") || tok.isBlank()) return
+        val now = System.currentTimeMillis()
+        val minGap = if (Config.batterySaverSync(this)) 180_000L else 90_000L
+        if (!force && (now - Config.lastHeartbeatAt(this)) < minGap) return
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        if (!force && Config.batterySaverSync(this) && pm.isPowerSaveMode) return
+        Config.setLastHeartbeatAt(this, now)
+
         val battIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = battIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = battIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
@@ -800,7 +814,7 @@ class MainActivity : Activity() {
             if (pct != null) put("battery_level", pct)
             put("is_charging", charging)
             put("active_app", "PersonalOS")
-            put("capabilities", "clipboard,handoff,notifications,alarms")
+            put("capabilities", "clipboard,handoff,drops,notifications,alarms")
         }
         val req = Request.Builder()
             .url("$base/v1/device/continuity/heartbeat")
@@ -811,6 +825,181 @@ class MainActivity : Activity() {
             override fun onFailure(call: Call, e: IOException) {}
             override fun onResponse(call: Call, response: Response) { response.close() }
         })
+    }
+
+    private fun uploadDropUri(uri: Uri) {
+        val maxBytes = 5 * 1024 * 1024
+        val resolver = contentResolver
+        var fileName = "shared-file"
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && !c.isNull(idx)) fileName = c.getString(idx)
+            }
+        }
+        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        val raw = resolver.openInputStream(uri)?.use { it.readBytes() } ?: run {
+            Toast.makeText(this, "Could not read file", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (raw.isEmpty() || raw.size > maxBytes) {
+            Toast.makeText(this, "AirDrop supports files up to 5 MB", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val b64 = Base64.encodeToString(raw, Base64.NO_WRAP)
+        val payload = JSONObject()
+            .put("filename", fileName)
+            .put("mime_type", mime)
+            .put("data_b64", b64)
+            .put("source_device_id", Config.deviceId(this))
+            .put("source_device_name", Config.deviceName(this))
+        Toast.makeText(this, "Dropping $fileName...", Toast.LENGTH_SHORT).show()
+        postDeviceJson("/v1/device/continuity/drops", payload) {
+            Toast.makeText(this, "AirDropped $fileName ↗", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun downloadDropToDevice(dropId: Int, filename: String, mimeType: String) {
+        val base = Config.url(this)
+        val tok = Config.token(this)
+        val req = Request.Builder()
+            .url("$base/v1/device/continuity/drops/$dropId/download")
+            .header("Authorization", "Bearer $tok")
+            .get().build()
+        Toast.makeText(this, "Downloading $filename...", Toast.LENGTH_SHORT).show()
+        client.newCall(req).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                runOnUiThread { Toast.makeText(this@MainActivity, "Download error: ${e.message}", Toast.LENGTH_SHORT).show() }
+            }
+            override fun onResponse(call: Call, response: Response) {
+                val bytes = response.body?.bytes()
+                val ok = response.isSuccessful
+                response.close()
+                if (!ok || bytes == null) {
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Download failed", Toast.LENGTH_SHORT).show() }
+                    return
+                }
+                val saved = runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val values = ContentValues().apply {
+                            put(MediaStore.Downloads.DISPLAY_NAME, filename)
+                            put(MediaStore.Downloads.MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
+                            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/ShikharOS")
+                        }
+                        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        if (uri != null) {
+                            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                            true
+                        } else false
+                    } else {
+                        val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                        java.io.File(dir, filename).writeBytes(bytes)
+                        true
+                    }
+                }.getOrDefault(false)
+                runOnUiThread {
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (saved) "Saved $filename to Downloads/ShikharOS" else "Could not save file",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        })
+    }
+
+    private fun buildDropsCard(continuity: JSONObject): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "AirDrop Files & Photos", "Quick share up to 5 MB across devices", "+ Drop File") {
+            val pick = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "*/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            startActivityForResult(Intent.createChooser(pick, "AirDrop File to Mac & Web"), 2001)
+        }
+        val drops = continuity.optJSONArray("drops") ?: JSONArray()
+        if (drops.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No dropped files yet. Share any image/PDF or tap + Drop File."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(drops.length(), 8)) {
+            val d = drops.getJSONObject(i)
+            val id = d.getInt("id")
+            val fname = d.optString("filename", "file")
+            val mime = d.optString("mime_type", "application/octet-stream")
+            val kb = maxOf(1, d.optInt("size_bytes", 0) / 1024)
+            val src = d.optString("source_device_name", "Device")
+            val row = UiTheme.itemRow(this)
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = UiTheme.dp(this@MainActivity, 8)
+                }
+            }
+            left.addView(TextView(this).apply {
+                text = fname
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            left.addView(TextView(this).apply {
+                text = "$kb KB · from $src"
+                textSize = 11.5f
+                setTextColor(UiTheme.cMuted)
+            })
+            line.addView(left)
+            line.addView(UiTheme.compactPill(this, "Save ↓", UiTheme.cNavy, UiTheme.cCanvas) {
+                downloadDropToDevice(id, fname, mime)
+            })
+            row.addView(line)
+            card.addView(row)
+        }
+        return card
+    }
+
+    private fun buildMirroredNotifCard(continuity: JSONObject): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "Mirrored Alerts", "Phone alerts streamed to Mac & Web", "Clear All") {
+            postDeviceJson("/v1/device/continuity/notifications/dismiss?notif_id=0", JSONObject(), method = "PATCH") {
+                Toast.makeText(this, "Cleared mirrored alerts", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val items = continuity.optJSONArray("mirrored_notifications") ?: JSONArray()
+        if (items.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No mirrored notifications queued."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(items.length(), 8)) {
+            val n = items.getJSONObject(i)
+            val label = n.optString("app_label", "Phone")
+            val nTitle = n.optString("title", "")
+            val nBody = n.optString("body", "")
+            val row = UiTheme.itemRow(this)
+            row.addView(TextView(this).apply {
+                text = "[$label] $nTitle"
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 13.5f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            row.addView(TextView(this).apply {
+                text = nBody.take(140)
+                textSize = 12f
+                setTextColor(UiTheme.cMuted)
+            })
+            card.addView(row)
+        }
+        return card
     }
 
     private fun copyToPhoneClipboard(text: String) {
@@ -1442,6 +1631,15 @@ class MainActivity : Activity() {
             intent.removeExtra("copy_clip_text")
             copyToPhoneClipboard(copyClip)
         }
+        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/plain") != true) {
+            @Suppress("DEPRECATION")
+            val streamUri = intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+            intent.action = null
+            if (streamUri != null) {
+                uploadDropUri(streamUri)
+            }
+            return
+        }
         if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("text/plain") != true) return
         val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
         val sharedTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
@@ -1502,6 +1700,14 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Dismiss", null)
             .show()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 2001 && resultCode == RESULT_OK) {
+            data?.data?.let { uploadDropUri(it) }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1823,9 +2029,43 @@ class MainActivity : Activity() {
             Config.setDeviceName(this@MainActivity, deviceNameInput.text.toString())
             Config.save(this@MainActivity, urlInput.text.toString(), tokenInput.text.toString())
             ReminderWorkers.enqueueTokenRegistration(this@MainActivity)
-            sendDeviceHeartbeat()
+            sendDeviceHeartbeat(force = true)
             Toast.makeText(this@MainActivity, "Connection saved", Toast.LENGTH_SHORT).show()
         })
+
+        val battOptRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = UiTheme.roundedBox(this@MainActivity, UiTheme.cCanvas, 12)
+            setPadding(UiTheme.dp(this@MainActivity, 14), UiTheme.dp(this@MainActivity, 10), UiTheme.dp(this@MainActivity, 14), UiTheme.dp(this@MainActivity, 10))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = UiTheme.dp(this@MainActivity, 10)
+            }
+        }
+        val battCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = UiTheme.dp(this@MainActivity, 10)
+            }
+        }
+        battCol.addView(TextView(this).apply {
+            text = "Battery-Optimized Sync"
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 14f
+            setTextColor(UiTheme.cCharcoal)
+        })
+        battCol.addView(TextView(this).apply {
+            text = "Zero background polling (FCM push + 3m debounced heartbeats)"
+            textSize = 11.5f
+            setTextColor(UiTheme.cMuted)
+        })
+        val battSw = Switch(this).apply {
+            isChecked = Config.batterySaverSync(this@MainActivity)
+            setOnCheckedChangeListener { _, isChecked -> Config.setBatterySaverSync(this@MainActivity, isChecked) }
+        }
+        battOptRow.addView(battCol)
+        battOptRow.addView(battSw)
+        connCard.addView(battOptRow)
         connCard.addView(UiTheme.pillButton(this, "Test Server & Token ↗", UiTheme.cCharcoal) {
             val base = urlInput.text.toString().trim().trimEnd('/')
             val tok = tokenInput.text.toString().trim()

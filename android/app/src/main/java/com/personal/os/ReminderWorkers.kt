@@ -36,11 +36,16 @@ object ReminderWorkers {
     }
 
     fun ensurePeriodicSync(ctx: Context) {
-        val req = PeriodicWorkRequestBuilder<ReminderSyncWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        val req = PeriodicWorkRequestBuilder<ReminderSyncWorker>(30, TimeUnit.MINUTES)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiresBatteryNotLow(true)
+                    .build()
+            )
             .build()
         WorkManager.getInstance(ctx.applicationContext)
-            .enqueueUniquePeriodicWork("personalos-reminder-periodic", ExistingPeriodicWorkPolicy.KEEP, req)
+            .enqueueUniquePeriodicWork("personalos-reminder-periodic", ExistingPeriodicWorkPolicy.UPDATE, req)
     }
 
     fun enqueueTokenRegistration(ctx: Context) {

@@ -1,6 +1,6 @@
 # ShikharOS (PersonalOS) — All-in-One Life & Work MCP
 
-Unified personal operating system built with **FastAPI + SQLAlchemy (PostgreSQL / SQLite)**, a **StreamableHTTP MCP server (`40` tools)** supporting **OAuth 2.1** (for `gemini.google.com` Custom Apps) and **Bearer auth** (for Gemini CLI), an **Editorial Web Dashboard with live SSE sync**, a **native macOS Menu Bar & Continuity daemon (`mac/`)**, and a **Kotlin Android companion (`android/`)**.
+Unified personal operating system built with **FastAPI + SQLAlchemy (PostgreSQL / SQLite)**, a **StreamableHTTP MCP server (`42` tools)** supporting **OAuth 2.1** (for `gemini.google.com` Custom Apps) and **Bearer auth** (for Gemini CLI), an **Editorial Web Dashboard with live SSE sync**, a **battery-optimized macOS Menu Bar & Continuity daemon (`mac/`)**, and a **Kotlin Android companion (`android/`)**.
 
 ## Unified Modules
 - **Money, Subscriptions & Splits:** Bank/UPI transaction ingestion (`Android notifications` + manual), category budgets, recurring **Subscriptions & Bills**, and **"Who Owes Whom" IOU Splits**.
@@ -15,21 +15,23 @@ Unified personal operating system built with **FastAPI + SQLAlchemy (PostgreSQL 
 - **Ecosystem Continuity (Apple-style across Mac ↔ Android ↔ Web):**
   - **Universal Clipboard:** Instant sync of text, links, and code snippets across Mac (`pbcopy`/`pbpaste`), Android, Web Dashboard, and Gemini (`pinned` items + deduplicated history).
   - **Handoff ("Continue Elsewhere"):** Send browser tabs, URLs, or text snippets from Mac, Android Share Sheet, Web, or Gemini directly to your other devices (delivered over live SSE to Mac/Web and high-priority FCM push notifications to Android).
-  - **Connected Devices & Find My Ping:** Live device registry showing online/idle/offline state, battery percentage, charging state, active app, and one-tap **Ping / Ring** alerts.
+  - **AirDrop File & Photo Drop:** Share images, PDFs, screenshots, or files (up to 5 MB) seamlessly across Android Share Sheet, Mac Menu Bar (`Downloads/ShikharOS Drops`), and Web Dashboard.
+  - **Mirrored Phone Alerts & Find My Ping:** Live device registry (online status, battery %, active app), one-tap **Ping / Ring**, and real-time Android WhatsApp/Finance notification mirroring to Mac & Web (with OTP filtering).
+  - **Battery-Optimized Sync:** Mac uses `NSPasteboard.changeCount` O(1) checks, sleep/wake pause, Low Power Mode backoff, and zero polling when SSE is connected; Android uses FCM push (zero background polling) + battery-aware debounced heartbeats & 30-min `WorkManager` fallback.
 
 ## Web Dashboard
 Served at `/` ([`app/static/index.html`](app/static/index.html) with [`app/static/logo.png`](app/static/logo.png)):
-- **8 Tabs:** `Overview`, `Continuity`, `Money & Splits`, `Tasks & Reminders`, `Notes & Links`, `Habits`, `WhatsApp`, and `Gemini (40)`.
-- Real-time SSE updates (`/v1/continuity/stream`) keep Clipboard, Handoff, and Device Ping status live without refreshing.
+- **8 Tabs:** `Overview`, `Continuity`, `Money & Splits`, `Tasks & Reminders`, `Notes & Links`, `Habits`, `WhatsApp`, and `Gemini (42)`.
+- Real-time SSE updates (`/v1/continuity/stream`) keep Clipboard, Handoff, Drops, Mirrored Alerts, and Device Ping status live without refreshing.
 - Authenticate in the top dock using `API_BEARER_TOKEN` and query across every module via global search.
 
-## MCP Tools (40)
+## MCP Tools (42)
 - **Finance, Subscriptions & Splits (11):** `get_transactions`, `add_expense`, `recategorize_transaction`, `monthly_spending`, `set_budget`, `budget_status`, `add_subscription`, `list_subscriptions`, `add_split`, `split_balances`, `settle_split`
 - **Tasks & Reminders (6):** `create_reminder`, `list_reminders`, `complete_reminder`, `add_task`, `list_tasks`, `update_task_status`
 - **Second Brain (6):** `save_note`, `search_notes`, `list_notes`, `save_bookmark`, `list_bookmarks`, `mark_bookmark_read`
 - **Habits (2):** `log_habit`, `habit_streaks`
 - **WhatsApp (7):** `whatsapp_inbox`, `whatsapp_action_items`, `whatsapp_to_task`, `mute_whatsapp_chat`, `list_whatsapp_messages`, `search_whatsapp`, `mark_whatsapp_read`
-- **Ecosystem Continuity (6):** `get_clipboard`, `set_clipboard`, `send_handoff`, `list_handoffs`, `list_devices`, `ping_device`
+- **Ecosystem Continuity (8):** `get_clipboard`, `set_clipboard`, `send_handoff`, `list_handoffs`, `list_devices`, `ping_device`, `list_drops`, `list_mirrored_notifications`
 - **Cross-OS (2):** `search_everything`, `daily_briefing`
 
 ## Mac Companion (`mac/`)
@@ -45,7 +47,7 @@ Two lightweight native options sharing `~/.config/shikharos/config.json`:
 Kotlin app (`com.personal.os`, `minSdk 26`, `targetSdk 35`, `v0.3.0`) with **Overview**, **Continuity**, **Tasks**, **Money & Splits**, **Notes & Links**, **Habits**, **WhatsApp**, and **Settings** screens:
 - **Notification Capture:** Uses `NotificationListenerService` + `WorkManager` offline retries and automatic OTP filtering. Toggle capture per app in **Settings** (`Google Messages`, `Samsung Messages`, and `WhatsApp` enabled by default; optional `WhatsApp Business`, `Google Pay`, `PhonePe`, `Paytm` — must match `ALLOWED_PACKAGES` in [`app/api.py`](app/api.py)).
 - **Reminders & Alarms:** Registers FCM device tokens and schedules exact local alarms (`AlarmManager` + boot reschedule) with Snooze / Complete notification actions.
-- **Share Sheet & Continuity:** Share any URL or text from other Android apps directly into **PersonalOS** to **Send via Handoff (Mac / Web)**, **Copy to Universal Clipboard**, or save as a Bookmark, Note, or Task. Receives Handoffs, Clipboard pushes, and Find My pings via FCM push notifications.
+- **Share Sheet & Continuity:** Share any URL, text, **photo, PDF, or file** from other Android apps directly into **PersonalOS** to **Send via Handoff**, **AirDrop to Mac / Web**, **Copy to Universal Clipboard**, or save as a Bookmark, Note, or Task. Receives Handoffs, Clipboard pushes, Drops, and Find My pings via FCM push notifications.
 
 ### Build & Install APK
 > **Note:** Firebase Messaging requires your own `android/app/google-services.json` (git-ignored).

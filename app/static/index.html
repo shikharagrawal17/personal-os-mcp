@@ -710,7 +710,7 @@
         </a>
 
         <div class="topbar-right">
-          <span class="tool-badge">40 MCP Tools</span>
+          <span class="tool-badge">42 MCP Tools</span>
           <span class="status-chip"><span class="status-dot" id="health-dot"></span><span id="health-pill">Checking</span></span>
           <button class="btn-pill dark sm" onclick="showTab('gemini')">Gemini Setup</button>
         </div>
@@ -755,7 +755,7 @@
         <button class="tab-btn" data-tab="brain" onclick="showTab('brain')">Notes &amp; Links</button>
         <button class="tab-btn" data-tab="health" onclick="showTab('health')">Habits</button>
         <button class="tab-btn" data-tab="career" onclick="showTab('career')">WhatsApp</button>
-        <button class="tab-btn" data-tab="gemini" onclick="showTab('gemini')">Gemini (40)</button>
+        <button class="tab-btn" data-tab="gemini" onclick="showTab('gemini')">Gemini (42)</button>
       </div>
     </div>
 
@@ -856,7 +856,7 @@
       <div class="dark-anchor">
         <div class="dark-inner">
           <img src="/logo.png" alt="ShikharOS" style="width:48px;height:48px;display:block;margin:0 auto 12px;object-fit:contain;"/>
-          <h2>Connected to Gemini · 40 MCP Tools</h2>
+          <h2>Connected to Gemini · 42 MCP Tools</h2>
           <p>Ask Gemini naturally across finance, splits, recurring bills, tasks, reminders, notes, bookmarks, WhatsApp, habits, and Cross-Device Continuity.</p>
           <button class="btn-pill" onclick="showTab('gemini')">View Connection &amp; Tool Map ↗</button>
         </div>
@@ -897,6 +897,25 @@
             <button class="btn-pill dark" onclick="sendHandoff()">Send Handoff ↗</button>
           </div>
           <div id="ho-list" class="stack"><div class="empty">No pending handoffs.</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div><h3 class="card-title">AirDrop File &amp; Photo Sync</h3><p class="card-desc">Drop files, screenshots &amp; PDFs up to 5 MB across Mac, Android &amp; Web</p></div>
+          </div>
+          <div class="form-grid">
+            <input id="drop-file" class="field" type="file"/>
+            <button class="btn-pill" onclick="uploadDrop()">Drop to All Devices ↗</button>
+          </div>
+          <div id="drop-list" class="stack"><div class="empty">No files dropped yet.</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div><h3 class="card-title">Mirrored Phone Notifications</h3><p class="card-desc">Live WhatsApp &amp; bank alerts streamed from Android</p></div>
+            <button class="btn-pill stone sm" onclick="dismissMirroredNotif(0)">Dismiss All</button>
+          </div>
+          <div id="mirrored-list" class="stack"><div class="empty">No mirrored phone notifications yet.</div></div>
         </div>
 
         <div class="card full">
@@ -1118,7 +1137,7 @@
         <div class="dark-inner">
           <img src="/logo.png" alt="ShikharOS" style="width:48px;height:48px;display:block;margin:0 auto 12px;object-fit:contain;"/>
           <h2>Connect to Gemini</h2>
-          <p>StreamableHTTP MCP endpoint exposing 40 unified tools across Money, Tasks, Brain, Habits, WhatsApp, Continuity &amp; Search.</p>
+          <p>StreamableHTTP MCP endpoint exposing 42 unified tools across Money, Tasks, Brain, Habits, WhatsApp, Continuity &amp; Search.</p>
           <pre id="gemini-web-info" class="code-block"></pre>
           <pre id="gemini-cli-info" class="code-block"></pre>
         </div>
@@ -1130,7 +1149,7 @@
         <div class="info-row"><span>Brain (6)</span><code>save_note, search_notes, list_notes, save_bookmark, list_bookmarks, mark_bookmark_read</code></div>
         <div class="info-row"><span>Habits (2)</span><code>log_habit, habit_streaks</code></div>
         <div class="info-row"><span>WhatsApp (7)</span><code>whatsapp_inbox, whatsapp_action_items, whatsapp_to_task, mute_whatsapp_chat, list_whatsapp_messages, search_whatsapp, mark_whatsapp_read</code></div>
-        <div class="info-row"><span>Continuity (6)</span><code>get_clipboard, set_clipboard, send_handoff, list_handoffs, list_devices, ping_device</code></div>
+        <div class="info-row"><span>Continuity (8)</span><code>get_clipboard, set_clipboard, send_handoff, list_handoffs, list_devices, ping_device, list_drops, list_mirrored_notifications</code></div>
         <div class="info-row"><span>Cross-OS (2)</span><code>search_everything, daily_briefing</code></div>
         <div class="info-row"><span>Android Ingest</span><code id="android-ingest-url">/v1/ingest/notification</code></div>
       </div>
@@ -1442,6 +1461,16 @@
       document.getElementById("device-list").innerHTML = devices.length
         ? devices.map(d => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(d.name)} <span class="tag-pill ${d.status === 'online' ? 'good' : ''}">${esc(d.status)}</span></div><div class="item-meta">${esc(d.platform)}${d.battery_level !== null && d.battery_level !== undefined ? " · 🔋 " + d.battery_level + "%" + (d.is_charging ? "⚡" : "") : ""}${d.active_app ? " · App: " + esc(d.active_app) : ""} · Seen ${new Date(d.last_seen_at).toLocaleTimeString()}</div></div><div class="item-actions"><button class="btn-pill dark sm" data-did="${esc(d.device_id)}" onclick="pingDevice(this.dataset.did)">Ping / Ring</button></div></div>`).join("")
         : "<div class='empty'>No devices registered yet.</div>";
+
+      const drops = state.drops || [];
+      document.getElementById("drop-list").innerHTML = drops.length
+        ? drops.map(f => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(f.filename)}</div><div class="item-meta">${Math.max(1, Math.round(f.size_bytes / 1024))} KB · ${esc(f.mime_type)} · from ${esc(f.source_device_name || "Device")}</div></div><div class="item-actions"><button class="btn-pill dark sm" data-id="${Number(f.id)}" data-name="${esc(f.filename)}" onclick="downloadDrop(this.dataset.id, this.dataset.name)">Download</button><button class="btn-pill stone sm" onclick="deleteDrop(${Number(f.id)})">✕</button></div></div>`).join("")
+        : "<div class='empty'>No files dropped yet.</div>";
+
+      const mirs = state.mirrored_notifications || [];
+      document.getElementById("mirrored-list").innerHTML = mirs.length
+        ? mirs.map(n => `<div class="item-bar"><div class="item-main"><div class="item-title"><span class="tag-pill">${esc(n.app_label)}</span> ${esc(n.title)}</div><div class="item-meta">${esc(n.body)}</div><div class="item-meta">${new Date(n.received_at).toLocaleString()}</div></div><button class="btn-pill stone sm" onclick="dismissMirroredNotif(${Number(n.id)})">Dismiss</button></div>`).join("")
+        : "<div class='empty'>No mirrored phone notifications yet.</div>";
     }
 
     async function refreshContinuityOnly() {
@@ -1519,7 +1548,7 @@
     }
 
     async function heartbeatBrowser(manual = false) {
-      if (!localStorage.getItem("personalos_api_token")) return;
+      if (!localStorage.getItem("personalos_api_token") || (!manual && document.hidden)) return;
       try {
         await api("/v1/continuity/devices/heartbeat", {
           method: "POST",
@@ -1528,12 +1557,53 @@
             name: "Web Browser",
             platform: "web",
             active_app: "ShikharOS Dashboard",
-            capabilities: "clipboard,handoff,sse"
+            capabilities: "clipboard,handoff,drops,sse"
           })
         });
         if (manual) refreshContinuityOnly();
       } catch {}
     }
+
+    async function uploadDrop() {
+      const inp = document.getElementById("drop-file");
+      const file = inp?.files?.[0];
+      if (!file) return setBanner("Select a file or photo first (max 5 MB).", "err");
+      if (file.size > 5 * 1024 * 1024) return setBanner("File exceeds 5 MB AirDrop limit.", "err");
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const resStr = String(reader.result || "");
+        const b64 = resStr.includes(",") ? resStr.split(",", 2)[1] : resStr;
+        await postReload("/v1/continuity/drops", {
+          filename: file.name,
+          mime_type: file.type || "application/octet-stream",
+          data_b64: b64,
+          source_device_id: getBrowserDeviceId(),
+          source_device_name: "Web Dashboard"
+        });
+        inp.value = "";
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function downloadDrop(id, filename) {
+      const token = localStorage.getItem("personalos_api_token") || "";
+      try {
+        const res = await fetch(`/v1/continuity/drops/${id}/download`, { headers: { "Authorization": "Bearer " + token } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename || `drop-${id}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      } catch (e) { setBanner("Download failed: " + e.message, "err"); }
+    }
+
+    const deleteDrop = (id) => postReload(`/v1/continuity/drops/${id}`, null, "DELETE");
+    const dismissMirroredNotif = (id) => postReload(`/v1/continuity/notifications/dismiss?notif_id=${Number(id || 0)}`, null, "PATCH");
 
     async function connectContinuityStream() {
       const token = localStorage.getItem("personalos_api_token") || "";
@@ -1571,6 +1641,11 @@
                 if (!tid || tid === getBrowserDeviceId()) {
                   setBanner(`🔔 Ping: ${evt.payload?.message || "Find My Device"}`, "ok");
                 }
+              } else if (evt.type === "notification.mirrored") {
+                setBanner(`📱 [${evt.payload?.app_label || "Phone"}] ${evt.payload?.title || ""}: ${(evt.payload?.body || "").slice(0, 80)}`, "ok");
+                refreshContinuityOnly();
+              } else if (evt.type === "data.changed") {
+                loadAll(false);
               } else if (evt.type !== "connected") {
                 refreshContinuityOnly();
               }
@@ -1588,7 +1663,7 @@
     if (localStorage.getItem("personalos_api_token")) {
       heartbeatBrowser(false);
       connectContinuityStream();
-      setInterval(() => heartbeatBrowser(false), 60000);
+      setInterval(() => heartbeatBrowser(false), 120000);
     }
     const origSaveToken = saveToken;
     saveToken = function() {

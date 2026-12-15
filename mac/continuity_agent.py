@@ -216,7 +216,7 @@ class ContinuityDaemon:
                     "battery_level": batt,
                     "is_charging": charging,
                     "active_app": active_app,
-                    "capabilities": "clipboard,handoff,sse,menubar",
+                    "capabilities": "clipboard,handoff,drops,notifications,sse,menubar",
                 },
             )
         except Exception as exc:
@@ -239,6 +239,19 @@ class ContinuityDaemon:
             mac_pbcopy(content)
         src = item.get("source_device_name") or item.get("source_platform") or "Device"
         print(f"[clipboard <- {src}] {content[:80]}")
+
+    def handle_incoming_drop(self, item: Dict[str, Any]) -> None:
+        if item.get("source_device_id") == self.cfg["device_id"]:
+            return
+        fn = item.get("filename") or "File"
+        src = item.get("source_device_name") or "Device"
+        mac_notify(f"📦 AirDrop from {src}", fn, sound=True)
+
+    def handle_mirrored_notification(self, item: Dict[str, Any]) -> None:
+        app_lbl = item.get("app_label") or "Phone"
+        title = item.get("title") or "Notification"
+        body = item.get("body") or ""
+        mac_notify(f"📱 {app_lbl} · {title}", body, sound=True)
 
     def handle_incoming_handoff(self, item: Dict[str, Any]) -> None:
         target = (item.get("target_device_id") or "").strip()
@@ -309,12 +322,12 @@ class ContinuityDaemon:
                             print(f"[clipboard -> cloud] {stripped[:80]}")
                         except Exception as exc:
                             print(f"[clipboard push] {exc}", file=sys.stderr)
-            self.stop_event.wait(1.5)
+            self.stop_event.wait(2.5)
 
     def heartbeat_loop(self) -> None:
         while not self.stop_event.is_set():
             self.send_heartbeat()
-            self.stop_event.wait(60)
+            self.stop_event.wait(120)
 
     def sse_loop(self) -> None:
         last_id = 0
@@ -343,6 +356,10 @@ class ContinuityDaemon:
                                         self.apply_remote_clipboard(payload)
                                     elif etype == "handoff.created":
                                         self.handle_incoming_handoff(payload)
+                                    elif etype == "drop.created":
+                                        self.handle_incoming_drop(payload)
+                                    elif etype == "notification.mirrored":
+                                        self.handle_mirrored_notification(payload)
                                     elif etype == "device.ping":
                                         self.handle_ping(payload)
                                 except Exception:

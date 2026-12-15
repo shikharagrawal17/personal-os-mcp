@@ -131,6 +131,16 @@ class PersonalFcmService : FirebaseMessagingService() {
                 }
                 showContinuityNotification(79999, "🔔 Ping from $src", msg, tapIntent, ringAlarm = true)
             }
+            "drop" -> {
+                val did = data["drop_id"]?.toIntOrNull() ?: 1
+                val fn = data["filename"].orEmpty().ifBlank { "Shared file" }
+                val src = data["source_device_name"].orEmpty().ifBlank { "Mac/Web" }
+                val tapIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                    putExtra("open_tab", "continuity")
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
+                showContinuityNotification(76000 + (did % 500), "📦 AirDrop from $src", fn, tapIntent)
+            }
         }
     }
 }

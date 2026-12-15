@@ -149,4 +149,22 @@ object Config {
         val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
     }
+
+    fun lastHeartbeatAt(c: Context): Long =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("last_heartbeat_ms", 0L)
+
+    fun setLastHeartbeatAt(c: Context, ts: Long) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong("last_heartbeat_ms", ts)
+            .apply()
+    }
+
+    fun batterySaverSync(c: Context): Boolean =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("battery_saver_sync", true)
+
+    fun setBatterySaverSync(c: Context, enabled: Boolean) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean("battery_saver_sync", enabled)
+            .apply()
+    }
 }

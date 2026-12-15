@@ -1,9 +1,10 @@
 import asyncio
+import base64
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from .config import settings
@@ -184,6 +185,26 @@ class HandoffStatusIn(BaseModel):
     status: str = "opened"
 
 
+class DropB64In(BaseModel):
+    filename: str
+    mime_type: str = "application/octet-stream"
+    data_b64: str
+    source_device_id: str = ""
+    source_device_name: str = ""
+    target_device_id: Optional[str] = None
+
+
+class NotificationMirrorIn(BaseModel):
+    event_id: str = ""
+    package_name: str = ""
+    app_label: str = "Phone"
+    title: str = ""
+    body: str = ""
+    source_device_id: str = ""
+    source_device_name: str = "Android"
+    posted_at: Optional[datetime] = None
+
+
 @router.get("/health")
 def health():
     return {"status": "ok"}
@@ -194,7 +215,7 @@ def ingest(payload: NotificationIn):
     if payload.package_name not in ALLOWED_PACKAGES:
         raise HTTPException(403, "Package not allowed; explicitly allowlist it on the server")
     if payload.package_name in WHATSAPP_PACKAGES:
-        return services.ingest_whatsapp_message(
+        res = services.ingest_whatsapp_message(
             package_name=payload.package_name,
             title=payload.title,
             text=payload.text,
@@ -202,6 +223,16 @@ def ingest(payload: NotificationIn):
             event_id=payload.event_id,
             conversation_title=payload.conversation_title,
         )
+        if res.get("accepted"):
+            services.mirror_notification(
+                event_id=f"ingest:{payload.event_id}",
+                package_name=payload.package_name,
+                app_label="WhatsApp",
+                title=res.get("chat_name") or payload.title,
+                body=f"{res.get('sender', '')}: {payload.text}" if res.get("is_group") else payload.text,
+                posted_at=payload.posted_at,
+            )
+        return res
     parsed = parse_notification(payload.title, payload.text)
     if not parsed:
         return {"accepted": False, "reason": "not_recognised_or_sensitive"}
@@ -225,6 +256,15 @@ def ingest(payload: NotificationIn):
         db.add(row)
         db.commit()
         db.refresh(row)
+        services.mirror_notification(
+            event_id=f"ingest:{payload.event_id}",
+            package_name=payload.package_name,
+            app_label="Money",
+            title=f"{row.merchant} ({row.currency} {row.amount})",
+            body=f"{row.direction.upper()} · {row.category}",
+            posted_at=when,
+        )
+        event_bus.publish("data.changed", {"kind": "transaction", "id": row.id})
         return {"accepted": True, "transaction_id": row.id, "category": row.category}
 
 
@@ -277,7 +317,9 @@ def reminders(include_completed: bool = False):
 @router.post("/v1/reminders", dependencies=API)
 @router.post("/v1/device/reminders", dependencies=DEVICE)
 def create_reminder(p: ReminderIn):
-    return services.create_reminder(**p.model_dump())
+    out = services.create_reminder(**p.model_dump())
+    event_bus.publish("data.changed", {"kind": "reminder", "id": out.get("id")})
+    return out
 
 
 @router.patch("/v1/reminders/{reminder_id}/complete", dependencies=API)
@@ -286,6 +328,7 @@ def complete_reminder(reminder_id: int):
     res = services.complete_reminder(reminder_id)
     if not res:
         raise HTTPException(404, "Reminder not found")
+    event_bus.publish("data.changed", {"kind": "reminder", "id": reminder_id})
     return res
 
 
@@ -319,7 +362,9 @@ def get_tasks_api(status: str = "open", project: str = "", priority: str = ""):
 @router.post("/v1/tasks", dependencies=API)
 @router.post("/v1/device/tasks", dependencies=DEVICE)
 def create_task_api(p: TaskIn):
-    return services.create_task(**p.model_dump())
+    out = services.create_task(**p.model_dump())
+    event_bus.publish("data.changed", {"kind": "task", "id": out.get("id")})
+    return out
 
 
 @router.patch("/v1/tasks/{task_id}/status", dependencies=API)
@@ -328,6 +373,7 @@ def update_task_api(task_id: int, p: TaskStatusIn):
     res = services.update_task_status(task_id, p.status)
     if not res.get("updated"):
         raise HTTPException(400 if "must be" in res.get("error", "") else 404, res.get("error"))
+    event_bus.publish("data.changed", {"kind": "task", "id": task_id})
     return res
 
 
@@ -584,6 +630,76 @@ def update_handoff_api(handoff_id: int, p: HandoffStatusIn):
     res = services.update_handoff_status(handoff_id, status=p.status)
     if not res.get("updated"):
         raise HTTPException(400 if "must be" in res.get("error", "") else 404, res.get("error"))
+    return res
+
+
+@router.get("/v1/continuity/drops", dependencies=API)
+@router.get("/v1/device/continuity/drops", dependencies=DEVICE)
+def list_drops_api(device_id: str = "", limit: int = 20):
+    return services.list_drops(target_device_id=device_id, limit=limit)
+
+
+@router.post("/v1/continuity/drops", dependencies=API)
+@router.post("/v1/device/continuity/drops", dependencies=DEVICE)
+def create_drop_api(p: DropB64In):
+    try:
+        raw = base64.b64decode(p.data_b64, validate=True)
+    except Exception:
+        raise HTTPException(400, "Invalid base64 payload")
+    try:
+        return services.create_drop(
+            filename=p.filename,
+            mime_type=p.mime_type,
+            raw_bytes=raw,
+            source_device_id=p.source_device_id,
+            source_device_name=p.source_device_name,
+            target_device_id=p.target_device_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.get("/v1/continuity/drops/{drop_id}/download", dependencies=API)
+@router.get("/v1/device/continuity/drops/{drop_id}/download", dependencies=DEVICE)
+def download_drop_api(drop_id: int):
+    res = services.get_drop(drop_id)
+    if not res:
+        raise HTTPException(404, "Drop not found")
+    meta, raw = res
+    return Response(
+        content=raw,
+        media_type=meta["mime_type"] or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{meta["filename"]}"'},
+    )
+
+
+@router.delete("/v1/continuity/drops/{drop_id}", dependencies=API)
+@router.delete("/v1/device/continuity/drops/{drop_id}", dependencies=DEVICE)
+def delete_drop_api(drop_id: int):
+    res = services.delete_drop(drop_id)
+    if not res.get("deleted"):
+        raise HTTPException(404, res.get("error"))
+    return res
+
+
+@router.get("/v1/continuity/notifications", dependencies=API)
+@router.get("/v1/device/continuity/notifications", dependencies=DEVICE)
+def list_mirrored_notifications_api(limit: int = 25, include_dismissed: bool = False):
+    return services.list_mirrored_notifications(limit=limit, include_dismissed=include_dismissed)
+
+
+@router.post("/v1/continuity/notifications", dependencies=API)
+@router.post("/v1/device/continuity/notifications", dependencies=DEVICE)
+def mirror_notification_api(p: NotificationMirrorIn):
+    return services.mirror_notification(**p.model_dump())
+
+
+@router.patch("/v1/continuity/notifications/dismiss", dependencies=API)
+@router.patch("/v1/device/continuity/notifications/dismiss", dependencies=DEVICE)
+def dismiss_mirrored_notification_api(notif_id: int = 0):
+    res = services.dismiss_mirrored_notification(notif_id=notif_id)
+    if not res.get("updated"):
+        raise HTTPException(404, res.get("error"))
     return res
 
 

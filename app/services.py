@@ -15,9 +15,11 @@ from .models import (
     Budget,
     ClipboardItem,
     ConnectedDevice,
+    DropFile,
     Habit,
     HabitLog,
     HandoffItem,
+    MirroredNotification,
     Note,
     Reminder,
     SplitEntry,
@@ -1396,15 +1398,224 @@ def update_handoff_status(handoff_id: int, status: str = "opened") -> Dict[str, 
     return {"updated": True, "handoff": item}
 
 
+MAX_DROP_BYTES = 5 * 1024 * 1024
+
+
+def _drop_dict(d: DropFile) -> Dict[str, Any]:
+    return {
+        "id": d.id,
+        "filename": d.filename,
+        "mime_type": d.mime_type,
+        "size_bytes": d.size_bytes,
+        "sha256": d.sha256,
+        "source_device_id": d.source_device_id,
+        "source_device_name": d.source_device_name,
+        "target_device_id": d.target_device_id,
+        "created_at": _iso_utc(d.created_at),
+    }
+
+
+def create_drop(
+    *,
+    filename: str,
+    mime_type: str,
+    raw_bytes: bytes,
+    source_device_id: str = "",
+    source_device_name: str = "",
+    target_device_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Store an AirDrop-style quick file/photo drop (<= 5 MB) and broadcast to devices."""
+    if not raw_bytes:
+        raise ValueError("File cannot be empty")
+    if len(raw_bytes) > MAX_DROP_BYTES:
+        raise ValueError("Drop exceeds 5 MB limit")
+    clean_name = re.sub(r"[^\w.\- ()]+", "_", (filename or "drop.bin").strip())[:240] or "drop.bin"
+    digest = hashlib.sha256(raw_bytes).hexdigest()
+    target = (target_device_id or "").strip()[:120] or None
+
+    with SessionLocal() as db:
+        row = DropFile(
+            filename=clean_name,
+            mime_type=(mime_type or "application/octet-stream").strip()[:120],
+            size_bytes=len(raw_bytes),
+            sha256=digest,
+            content=raw_bytes,
+            source_device_id=(source_device_id or "").strip()[:120],
+            source_device_name=(source_device_name or "Device").strip()[:140],
+            target_device_id=target,
+        )
+        db.add(row)
+        db.flush()
+
+        # Keep at most 20 latest drops and 7 days retention
+        cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+        for old in db.scalars(select(DropFile).where(DropFile.created_at < cutoff)).all():
+            db.delete(old)
+        for extra in db.scalars(select(DropFile).order_by(DropFile.created_at.desc(), DropFile.id.desc()).offset(20)).all():
+            db.delete(extra)
+
+        db.commit()
+        db.refresh(row)
+        meta = _drop_dict(row)
+
+    event_bus.publish("drop.created", meta)
+    notify_devices_data(
+        {
+            "action": "drop",
+            "drop_id": str(meta["id"]),
+            "filename": meta["filename"][:140],
+            "mime_type": meta["mime_type"][:80],
+            "size_bytes": str(meta["size_bytes"]),
+            "source_device_name": meta["source_device_name"],
+        },
+        target_device_id=target,
+    )
+    return meta
+
+
+def list_drops(target_device_id: str = "", limit: int = 20) -> List[Dict[str, Any]]:
+    cap = min(max(limit, 1), 50)
+    target = (target_device_id or "").strip()
+    with SessionLocal() as db:
+        stmt = select(DropFile).order_by(DropFile.created_at.desc(), DropFile.id.desc())
+        if target:
+            stmt = stmt.where(or_(DropFile.target_device_id.is_(None), DropFile.target_device_id == "", DropFile.target_device_id == target))
+        return [_drop_dict(r) for r in db.scalars(stmt.limit(cap)).all()]
+
+
+def get_drop(drop_id: int) -> Optional[tuple]:
+    with SessionLocal() as db:
+        row = db.get(DropFile, drop_id)
+        if not row:
+            return None
+        return _drop_dict(row), bytes(row.content)
+
+
+def delete_drop(drop_id: int) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        row = db.get(DropFile, drop_id)
+        if not row:
+            return {"deleted": False, "error": "Drop not found"}
+        db.delete(row)
+        db.commit()
+    event_bus.publish("drop.deleted", {"id": drop_id})
+    return {"deleted": True, "id": drop_id}
+
+
+def _notif_dict(n: MirroredNotification) -> Dict[str, Any]:
+    return {
+        "id": n.id,
+        "event_id": n.event_id,
+        "package_name": n.package_name,
+        "app_label": n.app_label,
+        "title": n.title,
+        "body": n.body,
+        "source_device_id": n.source_device_id,
+        "source_device_name": n.source_device_name,
+        "dismissed": n.dismissed,
+        "received_at": _iso_utc(n.received_at),
+    }
+
+
+def mirror_notification(
+    *,
+    event_id: str = "",
+    package_name: str = "",
+    app_label: str = "Phone",
+    title: str = "",
+    body: str = "",
+    source_device_id: str = "",
+    source_device_name: str = "Android",
+    posted_at: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Mirror an Android notification to Mac & Web in real time, filtering sensitive OTPs."""
+    clean_title = (title or "").strip()[:240]
+    clean_body = (body or "").strip()[:1500]
+    if (not clean_title and not clean_body) or _WA_OTP.search(f"{clean_title} {clean_body}"):
+        return {"mirrored": False, "reason": "empty_or_sensitive"}
+
+    when = posted_at or datetime.now(timezone.utc)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    eid = (event_id or "").strip()[:240]
+    if not eid:
+        eid = "mir:" + hashlib.sha256(f"{package_name}|{clean_title}|{clean_body}|{when.isoformat()}".encode("utf-8")).hexdigest()[:32]
+
+    with SessionLocal() as db:
+        existing = db.scalar(select(MirroredNotification).where(MirroredNotification.event_id == eid))
+        if existing:
+            return {"mirrored": False, "duplicate": True, "notification": _notif_dict(existing)}
+
+        row = MirroredNotification(
+            event_id=eid,
+            package_name=(package_name or "").strip()[:120],
+            app_label=(app_label or "Phone").strip()[:80],
+            title=clean_title,
+            body="[redacted]" if settings.redact_raw_notifications else clean_body,
+            source_device_id=(source_device_id or "").strip()[:120],
+            source_device_name=(source_device_name or "Android").strip()[:140],
+            received_at=when,
+        )
+        db.add(row)
+        db.flush()
+
+        for old in db.scalars(
+            select(MirroredNotification).order_by(MirroredNotification.received_at.desc(), MirroredNotification.id.desc()).offset(60)
+        ).all():
+            db.delete(old)
+
+        db.commit()
+        db.refresh(row)
+        out = _notif_dict(row)
+
+    event_bus.publish("notification.mirrored", out)
+    return {"mirrored": True, "notification": out}
+
+
+def list_mirrored_notifications(limit: int = 25, include_dismissed: bool = False) -> List[Dict[str, Any]]:
+    cap = min(max(limit, 1), 60)
+    with SessionLocal() as db:
+        stmt = select(MirroredNotification).order_by(MirroredNotification.received_at.desc(), MirroredNotification.id.desc())
+        if not include_dismissed:
+            stmt = stmt.where(MirroredNotification.dismissed.is_(False))
+        return [_notif_dict(r) for r in db.scalars(stmt.limit(cap)).all()]
+
+
+def dismiss_mirrored_notification(notif_id: int = 0) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        count = 0
+        if notif_id > 0:
+            row = db.get(MirroredNotification, notif_id)
+            if not row:
+                return {"updated": False, "error": "Notification not found"}
+            if not row.dismissed:
+                row.dismissed = True
+                count = 1
+        else:
+            for r in db.scalars(select(MirroredNotification).where(MirroredNotification.dismissed.is_(False))).all():
+                r.dismissed = True
+                count += 1
+        db.commit()
+    event_bus.publish("notification.dismissed", {"notif_id": notif_id, "count": count})
+    return {"updated": True, "dismissed": count}
+
+
 def continuity_state(device_id: str = "", clipboard_limit: int = 20, handoff_limit: int = 20) -> Dict[str, Any]:
-    """Snapshot of all Continuity state: registered devices, latest clipboard + history, and pending handoffs."""
+    """Snapshot of all Continuity state: devices, clipboard, handoffs, drops, mirrored notifications, and counts."""
     clips = list_clipboard(limit=clipboard_limit)
+    with SessionLocal() as db:
+        open_tasks = db.scalar(select(func.count(Task.id)).where(Task.status != "done")) or 0
+        active_rems = db.scalar(select(func.count(Reminder.id)).where(Reminder.completed.is_(False))) or 0
+        unread_wa = db.scalar(select(func.count(WhatsAppMessage.id)).where(WhatsAppMessage.read.is_(False))) or 0
     return {
         "seq": event_bus.latest_seq(),
         "devices": list_devices(),
         "latest_clipboard": clips[0] if clips else None,
         "clipboard_history": clips,
         "handoffs": list_handoffs(target_device_id=device_id, include_opened=False, limit=handoff_limit),
+        "drops": list_drops(target_device_id=device_id, limit=15),
+        "mirrored_notifications": list_mirrored_notifications(limit=20, include_dismissed=False),
+        "counts": {"open_tasks": open_tasks, "active_reminders": active_rems, "unread_whatsapp": unread_wa},
     }
 
 
@@ -1453,6 +1664,11 @@ def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
                 or_(HandoffItem.title.ilike(like), HandoffItem.url.ilike(like), HandoffItem.text.ilike(like))
             ).order_by(HandoffItem.created_at.desc()).limit(cap)
         ).all()
+        drops = db.scalars(
+            select(DropFile).where(
+                or_(DropFile.filename.ilike(like), DropFile.source_device_name.ilike(like))
+            ).order_by(DropFile.created_at.desc()).limit(cap)
+        ).all()
 
     results = {
         "transactions": [
@@ -1476,6 +1692,7 @@ def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
         "whatsapp": [_wa_dict(r) for r in wa_msgs],
         "clipboard": [_clipboard_dict(r) for r in clips],
         "handoffs": [_handoff_dict(r) for r in handoffs],
+        "drops": [_drop_dict(r) for r in drops],
     }
     non_empty = {k: v for k, v in results.items() if v}
     total = sum(len(v) for v in non_empty.values())

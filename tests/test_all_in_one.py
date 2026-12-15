@@ -291,7 +291,7 @@ def test_whatsapp_ingest_export_and_read(client):
 
 def test_mcp_tools_all_registered_and_working():
     if _REGISTERED_TOOLS:
-        assert len(_REGISTERED_TOOLS) == 40
+        assert len(_REGISTERED_TOOLS) == 42
 
     # Verify list-returning MCP tools wrap results in dicts (not bare lists) for Gemini MCP compatibility
     tx_res = mcp_server.get_transactions(limit=20)
@@ -503,3 +503,51 @@ def test_ecosystem_continuity_devices_clipboard_handoff_and_sse(client):
     # Delete clipboard item cleanly
     d_res = client.delete(f"/v1/continuity/clipboard/{cid}", headers=API_HDR)
     assert d_res.status_code == 200 and d_res.json()["deleted"] is True
+
+    # AirDrop file drop + download + delete + MCP list_drops
+    import base64 as _b64
+    drop_payload = _b64.b64encode(b"hello shikharos airdrop").decode("ascii")
+    dr = client.post(
+        "/v1/device/continuity/drops",
+        headers=DEV_HDR,
+        json={
+            "filename": "notes.txt",
+            "mime_type": "text/plain",
+            "data_b64": drop_payload,
+            "source_device_id": "mac-air-1",
+            "source_device_name": "Shikhar's MacBook Air",
+        },
+    )
+    assert dr.status_code == 200
+    did = dr.json()["id"]
+    assert dr.json()["size_bytes"] == 23
+    dl = client.get(f"/v1/continuity/drops/{did}/download", headers=API_HDR)
+    assert dl.status_code == 200 and dl.content == b"hello shikharos airdrop"
+    assert mcp_server.list_drops()["count"] >= 1
+    assert client.delete(f"/v1/continuity/drops/{did}", headers=API_HDR).json()["deleted"] is True
+
+    # Mirrored notifications + OTP filtering + dismiss + MCP list_mirrored_notifications
+    otp_mir = client.post(
+        "/v1/device/continuity/notifications",
+        headers=DEV_HDR,
+        json={"title": "Bank OTP", "body": "Your verification code is 482910"},
+    )
+    assert otp_mir.status_code == 200 and otp_mir.json()["mirrored"] is False
+
+    mir = client.post(
+        "/v1/device/continuity/notifications",
+        headers=DEV_HDR,
+        json={
+            "event_id": "mir-test-1",
+            "package_name": "com.whatsapp",
+            "app_label": "WhatsApp",
+            "title": "Aarav",
+            "body": "Reaching in 10 mins",
+            "source_device_id": "android-galaxy-1",
+            "source_device_name": "Galaxy Phone",
+        },
+    )
+    assert mir.status_code == 200 and mir.json()["mirrored"] is True
+    assert mcp_server.list_mirrored_notifications()["count"] >= 1
+    dis = client.patch("/v1/continuity/notifications/dismiss?notif_id=0", headers=API_HDR)
+    assert dis.status_code == 200 and dis.json()["updated"] is True

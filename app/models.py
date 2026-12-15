@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -236,3 +237,31 @@ class HandoffItem(Base):
     status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now(), index=True)
     opened_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DropFile(Base):
+    __tablename__ = "drop_files"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    filename: Mapped[str] = mapped_column(String(240))
+    mime_type: Mapped[str] = mapped_column(String(120), default="application/octet-stream")
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    source_device_id: Mapped[str] = mapped_column(String(120), default="")
+    source_device_name: Mapped[str] = mapped_column(String(140), default="")
+    target_device_id: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now(), index=True)
+
+
+class MirroredNotification(Base):
+    __tablename__ = "mirrored_notifications"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(240), unique=True)
+    package_name: Mapped[str] = mapped_column(String(120), default="")
+    app_label: Mapped[str] = mapped_column(String(80), default="Phone")
+    title: Mapped[str] = mapped_column(String(240), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    source_device_id: Mapped[str] = mapped_column(String(120), default="")
+    source_device_name: Mapped[str] = mapped_column(String(140), default="Android")
+    dismissed: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now(), index=True)

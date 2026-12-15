@@ -71,6 +71,35 @@ func readMacBattery() -> (Int?, Bool?) {
     return (nil, nil)
 }
 
+func activeBrowserTab() -> (String, String)? {
+    let frontName = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+    let candidates: [(String, String)] = [
+        ("Google Chrome", "tell application \"Google Chrome\" to return (title of active tab of front window) & \"\\n\" & (URL of active tab of front window)"),
+        ("Safari", "tell application \"Safari\" to return (name of current tab of front window) & \"\\n\" & (URL of current tab of front window)"),
+        ("Arc", "tell application \"Arc\" to return (title of active tab of front window) & \"\\n\" & (URL of active tab of front window)")
+    ].sorted { a, _ in frontName.localizedCaseInsensitiveContains(a.0) }
+
+    for (appName, script) in candidates {
+        let isRunning = NSWorkspace.shared.runningApplications.contains { ($0.localizedName ?? "").localizedCaseInsensitiveContains(appName) }
+        if !isRunning { continue }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        proc.arguments = ["-e", script]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            let out = (String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let parts = out.split(separator: "\n", maxSplits: 1).map(String.init)
+            if parts.count == 2 && parts[1].hasPrefix("http") {
+                return (parts[0], parts[1])
+            }
+        } catch {}
+    }
+    return nil
+}
+
 func postMacNotification(title: String, body: String, sound: String = "Glass") {
     let t = title.replacingOccurrences(of: "\"", with: "'").prefix(100)
     let b = body.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ").prefix(180)
@@ -84,40 +113,101 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
     private var statusItem: NSStatusItem!
     private var cfg = loadContinuityConfig()
     private var autoSyncClipboard = true
+    private var lastChangeCount = NSPasteboard.general.changeCount
     private var lastClipHash = ""
     private var lastClipboardText = ""
     private var devices: [[String: Any]] = []
     private var handoffs: [[String: Any]] = []
+    private var drops: [[String: Any]] = []
+    private var notifications: [[String: Any]] = []
+    private var counts: [String: Any] = [:]
+
     private var sseSession: URLSession?
     private var sseTask: URLSessionDataTask?
     private var sseBuffer = ""
     private var sseConnected = false
+    private var isSleeping = false
     private var lastEventSeq = 0
     private var lastHandledPingSeq = 0
     private var pingAlertOpen = false
 
+    private var clipTimer: Timer?
+    private var fallbackTimer: Timer?
+    private var heartbeatTimer: Timer?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "❖ OS"
-        statusItem.button?.toolTip = "ShikharOS Continuity"
+        statusItem.button?.toolTip = "ShikharOS Continuity (Battery Optimized)"
 
         if let cur = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !cur.isEmpty {
             lastClipHash = sha256Hex(cur)
         }
 
+        let wsNc = NSWorkspace.shared.notificationCenter
+        wsNc.addObserver(self, selector: #selector(onSystemSleep), name: NSWorkspace.willSleepNotification, object: nil)
+        wsNc.addObserver(self, selector: #selector(onSystemSleep), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        wsNc.addObserver(self, selector: #selector(onSystemWake), name: NSWorkspace.didWakeNotification, object: nil)
+        wsNc.addObserver(self, selector: #selector(onSystemWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(onPowerStateChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
+
         rebuildMenu()
         sendHeartbeat()
         refreshState()
         connectSSE()
+        scheduleAdaptiveTimers()
+    }
 
-        Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+    private func scheduleAdaptiveTimers() {
+        clipTimer?.invalidate()
+        fallbackTimer?.invalidate()
+        heartbeatTimer?.invalidate()
+        guard !isSleeping else { return }
+
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let clipInterval = lowPower ? 5.0 : 2.5
+        let fallbackInterval = lowPower ? 120.0 : 60.0
+        let hbInterval = lowPower ? 300.0 : 120.0
+
+        clipTimer = Timer.scheduledTimer(withTimeInterval: clipInterval, repeats: true) { [weak self] _ in
             self?.checkLocalClipboard()
         }
-        Timer.scheduledTimer(withTimeInterval: 20.0, repeats: true) { [weak self] _ in
-            self?.refreshState()
+        clipTimer?.tolerance = lowPower ? 2.0 : 0.8
+
+        fallbackTimer = Timer.scheduledTimer(withTimeInterval: fallbackInterval, repeats: true) { [weak self] _ in
+            // Battery optimization: only poll when SSE live stream is disconnected
+            if self?.sseConnected == false { self?.refreshState() }
         }
-        Timer.scheduledTimer(withTimeInterval: 60.0, repeats: true) { [weak self] _ in
+        fallbackTimer?.tolerance = 15.0
+
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: hbInterval, repeats: true) { [weak self] _ in
             self?.sendHeartbeat()
+        }
+        heartbeatTimer?.tolerance = 20.0
+    }
+
+    @objc private func onSystemSleep() {
+        isSleeping = true
+        clipTimer?.invalidate()
+        fallbackTimer?.invalidate()
+        heartbeatTimer?.invalidate()
+        sseTask?.cancel()
+        sseConnected = false
+    }
+
+    @objc private func onSystemWake() {
+        guard isSleeping else { return }
+        isSleeping = false
+        sendHeartbeat()
+        refreshState()
+        connectSSE()
+        scheduleAdaptiveTimers()
+    }
+
+    @objc private func onPowerStateChanged() {
+        DispatchQueue.main.async { [weak self] in
+            self?.scheduleAdaptiveTimers()
+            self?.rebuildMenu()
         }
     }
 
@@ -126,7 +216,7 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
         sseSession?.invalidateAndCancel()
         sseBuffer = ""
         sseConnected = false
-        guard !cfg.token.isEmpty,
+        guard !isSleeping, !cfg.token.isEmpty,
               let url = URL(string: "\(cfg.url)/v1/device/continuity/stream?since=\(lastEventSeq)") else {
             rebuildMenu()
             return
@@ -163,8 +253,9 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         sseConnected = false
         rebuildMenu()
-        guard !cfg.token.isEmpty else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+        guard !isSleeping, !cfg.token.isEmpty else { return }
+        let retryDelay = ProcessInfo.processInfo.isLowPowerModeEnabled ? 12.0 : 5.0
+        DispatchQueue.main.asyncAfter(deadline: .now() + retryDelay) { [weak self] in
             self?.connectSSE()
         }
     }
@@ -195,6 +286,19 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
         case "handoff.created":
             handleIncomingHandoff(payload)
             refreshState()
+        case "drop.created":
+            if (payload["source_device_id"] as? String) != cfg.device_id {
+                let fn = payload["filename"] as? String ?? "File"
+                let src = payload["source_device_name"] as? String ?? "Device"
+                postMacNotification(title: "📦 AirDrop from \(src)", body: fn)
+            }
+            refreshState()
+        case "notification.mirrored":
+            let appLabel = payload["app_label"] as? String ?? "Phone"
+            let title = payload["title"] as? String ?? "Notification"
+            let body = payload["body"] as? String ?? ""
+            postMacNotification(title: "📱 \(appLabel) · \(title)", body: body)
+            refreshState()
         case "device.ping":
             if seq > lastHandledPingSeq || seq == 0 {
                 lastHandledPingSeq = max(lastHandledPingSeq, seq)
@@ -217,6 +321,7 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
             lastClipHash = h
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(content, forType: .string)
+            lastChangeCount = NSPasteboard.general.changeCount
         }
     }
 
@@ -263,7 +368,7 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
             completion?(nil)
             return
         }
-        var req = URLRequest(url: url, timeoutInterval: 15)
+        var req = URLRequest(url: url, timeoutInterval: 20)
         req.httpMethod = method
         req.setValue("Bearer \(cfg.token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -284,7 +389,7 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
             "name": cfg.device_name,
             "platform": "mac",
             "active_app": NSWorkspace.shared.frontmostApplication?.localizedName ?? "",
-            "capabilities": "clipboard,handoff,menubar,sse"
+            "capabilities": "clipboard,handoff,drops,notifications,menubar,sse"
         ]
         if let b = batt { body["battery_level"] = b }
         if let c = charging { body["is_charging"] = c }
@@ -296,6 +401,9 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
             guard let self = self, let dict = json as? [String: Any] else { return }
             self.devices = dict["devices"] as? [[String: Any]] ?? []
             self.handoffs = dict["handoffs"] as? [[String: Any]] ?? []
+            self.drops = dict["drops"] as? [[String: Any]] ?? []
+            self.notifications = dict["mirrored_notifications"] as? [[String: Any]] ?? []
+            self.counts = dict["counts"] as? [String: Any] ?? [:]
             if let seq = dict["seq"] as? Int, self.lastEventSeq == 0 {
                 self.lastEventSeq = seq
             }
@@ -308,6 +416,11 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
 
     private func checkLocalClipboard() {
         guard autoSyncClipboard, !cfg.token.isEmpty else { return }
+        // Battery optimization: O(1) integer changeCount check before reading pasteboard or hashing
+        let count = NSPasteboard.general.changeCount
+        guard count != lastChangeCount else { return }
+        lastChangeCount = count
+
         guard let cur = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !cur.isEmpty, cur.count <= 20000 else { return }
         let h = sha256Hex(cur)
@@ -334,6 +447,7 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
         lastClipHash = sha256Hex(lastClipboardText)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(lastClipboardText, forType: .string)
+        lastChangeCount = NSPasteboard.general.changeCount
     }
 
     @objc private func handoffClipboard() {
@@ -348,6 +462,72 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
         ]) { [weak self] _ in self?.refreshState() }
     }
 
+    @objc private func handoffBrowserTab() {
+        guard let (title, url) = activeBrowserTab() else {
+            postMacNotification(title: "ShikharOS Handoff", body: "No active Safari, Chrome, or Arc tab found.")
+            return
+        }
+        request("/v1/device/continuity/handoffs", method: "POST", body: [
+            "title": String(title.prefix(160)),
+            "url": url,
+            "source_device_id": cfg.device_id,
+            "source_device_name": cfg.device_name
+        ]) { [weak self] _ in
+            postMacNotification(title: "↗ Tab Sent via Handoff", body: title)
+            self?.refreshState()
+        }
+    }
+
+    @objc private func pickAndDropFile() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a file or photo (max 5 MB) to AirDrop to Android & Web"
+        guard panel.runModal() == .OK, let fileUrl = panel.url,
+              let data = try? Data(contentsOf: fileUrl) else { return }
+        guard data.count <= 5 * 1024 * 1024 else {
+            postMacNotification(title: "AirDrop Too Large", body: "File exceeds 5 MB limit.")
+            return
+        }
+        request("/v1/device/continuity/drops", method: "POST", body: [
+            "filename": fileUrl.lastPathComponent,
+            "mime_type": "application/octet-stream",
+            "data_b64": data.base64EncodedString(),
+            "source_device_id": cfg.device_id,
+            "source_device_name": cfg.device_name
+        ]) { [weak self] _ in
+            postMacNotification(title: "📦 Dropped", body: fileUrl.lastPathComponent)
+            self?.refreshState()
+        }
+    }
+
+    @objc private func downloadDropItem(_ sender: NSMenuItem) {
+        guard let item = sender.representedObject as? [String: Any],
+              let id = item["id"] as? Int,
+              let filename = item["filename"] as? String,
+              let url = URL(string: "\(cfg.url)/v1/device/continuity/drops/\(id)/download") else { return }
+        var req = URLRequest(url: url, timeoutInterval: 30)
+        req.setValue("Bearer \(cfg.token)", forHTTPHeaderField: "Authorization")
+        URLSession.shared.dataTask(with: req) { data, resp, _ in
+            guard let data = data, (resp as? HTTPURLResponse)?.statusCode == 200 else { return }
+            let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads/ShikharOS Drops")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dest = dir.appendingPathComponent(filename)
+            try? data.write(to: dest)
+            DispatchQueue.main.async {
+                NSWorkspace.shared.activateFileViewerSelecting([dest])
+            }
+        }.resume()
+    }
+
+    @objc private func dismissAllNotifications() {
+        request("/v1/device/continuity/notifications/dismiss?notif_id=0", method: "PATCH") { [weak self] _ in
+            self?.refreshState()
+        }
+    }
+
     @objc private func openHandoffItem(_ sender: NSMenuItem) {
         guard let item = sender.representedObject as? [String: Any],
               let id = item["id"] as? Int else { return }
@@ -356,6 +536,7 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
         } else if let text = item["text"] as? String, !text.isEmpty {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
+            lastChangeCount = NSPasteboard.general.changeCount
         }
         request("/v1/device/continuity/handoffs/\(id)", method: "PATCH", body: ["status": "opened"]) { [weak self] _ in
             self?.refreshState()
@@ -423,15 +604,18 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
 
     private func rebuildMenu() {
         let menu = NSMenu()
+        let lpTag = ProcessInfo.processInfo.isLowPowerModeEnabled ? " [Eco]" : ""
+        let tCnt = counts["open_tasks"] as? Int ?? 0
+        let wCnt = counts["unread_whatsapp"] as? Int ?? 0
         let liveText = cfg.token.isEmpty
             ? "ShikharOS · Configure token first"
-            : (sseConnected ? "● Live SSE Sync · \(devices.count) device(s)" : "○ Connecting live stream... · \(devices.count) device(s)")
+            : (sseConnected ? "● Live Sync\(lpTag) · \(devices.count) dev · \(tCnt) tasks · \(wCnt) WA" : "○ Reconnecting\(lpTag)... · \(devices.count) dev")
         let header = NSMenuItem(title: liveText, action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(.separator())
 
-        let clipPreview = lastClipboardText.isEmpty ? "(empty)" : String(lastClipboardText.replacingOccurrences(of: "\n", with: " ").prefix(42))
+        let clipPreview = lastClipboardText.isEmpty ? "(empty)" : String(lastClipboardText.replacingOccurrences(of: "\n", with: " ").prefix(40))
         let copyItem = NSMenuItem(title: "Clipboard: \(clipPreview)", action: #selector(copyLatestRemote), keyEquivalent: "c")
         copyItem.target = self
         menu.addItem(copyItem)
@@ -441,24 +625,48 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDel
         autoItem.state = autoSyncClipboard ? .on : .off
         menu.addItem(autoItem)
 
+        let sendTab = NSMenuItem(title: "Send Active Browser Tab ↗", action: #selector(handoffBrowserTab), keyEquivalent: "t")
+        sendTab.target = self
+        menu.addItem(sendTab)
+
         let sendHo = NSMenuItem(title: "Send Clipboard via Handoff ↗", action: #selector(handoffClipboard), keyEquivalent: "h")
         sendHo.target = self
         menu.addItem(sendHo)
 
+        let dropPick = NSMenuItem(title: "AirDrop File / Photo...", action: #selector(pickAndDropFile), keyEquivalent: "d")
+        dropPick.target = self
+        menu.addItem(dropPick)
+
         menu.addItem(.separator())
-        let hoHeader = NSMenuItem(title: "Pending Handoffs (\(handoffs.count))", action: nil, keyEquivalent: "")
+        let hoHeader = NSMenuItem(title: "Pending Handoffs (\(handoffs.count)) & Drops (\(drops.count))", action: nil, keyEquivalent: "")
         hoHeader.isEnabled = false
         menu.addItem(hoHeader)
-        if handoffs.isEmpty {
-            let empty = NSMenuItem(title: "  None pending", action: nil, keyEquivalent: "")
-            empty.isEnabled = false
-            menu.addItem(empty)
-        } else {
-            for h in handoffs.prefix(5) {
-                let title = (h["title"] as? String ?? "Handoff").prefix(44)
-                let src = h["source_device_name"] as? String ?? "Device"
-                let it = NSMenuItem(title: "  ↗ \(title) (\(src))", action: #selector(openHandoffItem(_:)), keyEquivalent: "")
-                it.representedObject = h
+        for h in handoffs.prefix(4) {
+            let title = (h["title"] as? String ?? "Handoff").prefix(40)
+            let src = h["source_device_name"] as? String ?? "Device"
+            let it = NSMenuItem(title: "  ↗ \(title) (\(src))", action: #selector(openHandoffItem(_:)), keyEquivalent: "")
+            it.representedObject = h
+            it.target = self
+            menu.addItem(it)
+        }
+        for d in drops.prefix(4) {
+            let fn = (d["filename"] as? String ?? "File").prefix(36)
+            let kb = max(1, ((d["size_bytes"] as? Int) ?? 0) / 1024)
+            let it = NSMenuItem(title: "  📦 \(fn) (\(kb) KB)", action: #selector(downloadDropItem(_:)), keyEquivalent: "")
+            it.representedObject = d
+            it.target = self
+            menu.addItem(it)
+        }
+
+        if !notifications.isEmpty {
+            menu.addItem(.separator())
+            let nHeader = NSMenuItem(title: "Phone Notifications (\(notifications.count)) — Clear", action: #selector(dismissAllNotifications), keyEquivalent: "")
+            nHeader.target = self
+            menu.addItem(nHeader)
+            for n in notifications.prefix(4) {
+                let appL = n["app_label"] as? String ?? "Phone"
+                let title = (n["title"] as? String ?? "").prefix(32)
+                let it = NSMenuItem(title: "  📱 [\(appL)] \(title)", action: #selector(openWebDashboard), keyEquivalent: "")
                 it.target = self
                 menu.addItem(it)
             }
