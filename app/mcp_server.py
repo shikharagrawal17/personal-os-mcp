@@ -250,14 +250,14 @@ def whatsapp_inbox() -> dict:
 
 @mcp.tool()
 def whatsapp_action_items(days: int = 7) -> dict:
-    """WhatsApp messages from the last N days that look like asks: money requests, plans with a time, or explicit requests."""
+    """Unread WhatsApp messages from the last N days that look like asks: money requests, plans with a time, or explicit requests."""
     items = services.whatsapp_action_items(days=days)
     return {"count": len(items), "items": items}
 
 
 @mcp.tool()
 def whatsapp_to_task(message_id: int, priority: str = "P2", due_at: str = "") -> dict:
-    """Turn a WhatsApp message into a task (project WhatsApp) and mark it read. due_at is optional ISO-8601."""
+    """Turn a WhatsApp message into a task (project WhatsApp) and mark it read; converting the same message again returns the existing task. due_at is optional ISO-8601."""
     return services.whatsapp_to_task(message_id, priority=priority, due_at=due_at or None)
 
 

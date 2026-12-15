@@ -375,7 +375,7 @@ def mute_whatsapp_api(p: WhatsAppMuteIn):
 def whatsapp_to_task_api(message_id: int, p: Optional[WhatsAppToTaskIn] = None):
     p = p or WhatsAppToTaskIn()
     res = services.whatsapp_to_task(message_id, priority=p.priority, due_at=p.due_at)
-    if not res.get("created"):
+    if res.get("error"):
         raise HTTPException(404, res.get("error"))
     return res
 
