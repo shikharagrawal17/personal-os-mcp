@@ -710,7 +710,7 @@
         </a>
 
         <div class="topbar-right">
-          <span class="tool-badge">34 MCP Tools</span>
+          <span class="tool-badge">40 MCP Tools</span>
           <span class="status-chip"><span class="status-dot" id="health-dot"></span><span id="health-pill">Checking</span></span>
           <button class="btn-pill dark sm" onclick="showTab('gemini')">Gemini Setup</button>
         </div>
@@ -749,12 +749,13 @@
     <div class="tabs-scroll">
       <div class="tabs">
         <button class="tab-btn active" data-tab="overview" onclick="showTab('overview')">Overview</button>
+        <button class="tab-btn" data-tab="continuity" onclick="showTab('continuity')">Continuity</button>
         <button class="tab-btn" data-tab="money" onclick="showTab('money')">Money &amp; Splits</button>
         <button class="tab-btn" data-tab="tasks" onclick="showTab('tasks')">Tasks &amp; Reminders</button>
         <button class="tab-btn" data-tab="brain" onclick="showTab('brain')">Notes &amp; Links</button>
         <button class="tab-btn" data-tab="health" onclick="showTab('health')">Habits</button>
         <button class="tab-btn" data-tab="career" onclick="showTab('career')">WhatsApp</button>
-        <button class="tab-btn" data-tab="gemini" onclick="showTab('gemini')">Gemini (34)</button>
+        <button class="tab-btn" data-tab="gemini" onclick="showTab('gemini')">Gemini (40)</button>
       </div>
     </div>
 
@@ -788,6 +789,7 @@
         <button class="kpi-tile" onclick="showTab('brain')"><span class="kpi-label">Unread Links</span><span class="kpi-val" id="count-bm">0</span></button>
         <button class="kpi-tile" onclick="showTab('career')"><span class="kpi-label">WA Unread</span><span class="kpi-val" id="count-wa">0</span></button>
         <button class="kpi-tile" onclick="showTab('health')"><span class="kpi-label">Habits</span><span class="kpi-val" id="count-hab">0</span></button>
+        <button class="kpi-tile" onclick="showTab('continuity')"><span class="kpi-label">Devices</span><span class="kpi-val" id="count-dev">0</span></button>
       </div>
 
       <div class="grid-2">
@@ -832,14 +834,77 @@
           <div class="sub-block-label">Daily Habits</div>
           <div id="overview-hab" class="stack"><div class="empty">No habits tracked yet.</div></div>
         </div>
+
+        <div class="card full">
+          <div class="card-header">
+            <div><h3 class="card-title">Ecosystem Continuity</h3><p class="card-desc">Live clipboard, Handoff queue &amp; registered Mac / Android / Web devices</p></div>
+            <button class="circle-arrow" onclick="showTab('continuity')">→</button>
+          </div>
+          <div class="grid-2" style="margin-top:8px;">
+            <div>
+              <div class="sub-block-label">Latest Universal Clipboard</div>
+              <div id="overview-clip" class="stack"><div class="empty">Clipboard empty.</div></div>
+            </div>
+            <div>
+              <div class="sub-block-label">Connected Devices &amp; Pending Handoffs</div>
+              <div id="overview-cont" class="stack"><div class="empty">No devices online yet.</div></div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="dark-anchor">
         <div class="dark-inner">
           <img src="/logo.png" alt="ShikharOS" style="width:48px;height:48px;display:block;margin:0 auto 12px;object-fit:contain;"/>
-          <h2>Connected to Gemini · 34 MCP Tools</h2>
-          <p>Ask Gemini naturally across finance, splits, recurring bills, tasks, reminders, notes, bookmarks, WhatsApp, and habits.</p>
+          <h2>Connected to Gemini · 40 MCP Tools</h2>
+          <p>Ask Gemini naturally across finance, splits, recurring bills, tasks, reminders, notes, bookmarks, WhatsApp, habits, and Cross-Device Continuity.</p>
           <button class="btn-pill" onclick="showTab('gemini')">View Connection &amp; Tool Map ↗</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTINUITY -->
+    <section id="tab-continuity" class="hidden">
+      <div class="sec-head">
+        <p class="micro-label">Ecosystem Sync</p>
+        <h2>Continuity across Mac, Android &amp; Web</h2>
+        <p class="card-desc" id="continuity-stream-status">Connect with API_BEARER_TOKEN to start live cross-device sync.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div><h3 class="card-title">Universal Clipboard</h3><p class="card-desc">Instant copy &amp; paste across all connected devices</p></div>
+            <button class="btn-pill dark sm" onclick="copyLatestClip()">Copy Latest</button>
+          </div>
+          <div class="form-grid">
+            <textarea id="clip-input" class="field" placeholder="Paste text, a URL, or code snippet to push to Mac &amp; Android..."></textarea>
+            <div class="form-row">
+              <button class="btn-pill" onclick="pushClipboard()">Push to All Devices ↗</button>
+              <button class="btn-pill stone" onclick="pasteFromBrowserClip()">Paste from Browser Clipboard</button>
+            </div>
+          </div>
+          <div id="clip-list" class="stack"><div class="empty">No clipboard items synced yet.</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div><h3 class="card-title">Handoff</h3><p class="card-desc">Send a tab, link, or snippet to continue on another device</p></div></div>
+          <div class="form-grid">
+            <input id="ho-title" class="field" placeholder="Title (optional)"/>
+            <input id="ho-url" class="field" placeholder="https://... (optional)"/>
+            <textarea id="ho-text" class="field" placeholder="Notes or text snippet to continue elsewhere..."></textarea>
+            <select id="ho-target" class="field"><option value="">Any Connected Device</option></select>
+            <button class="btn-pill dark" onclick="sendHandoff()">Send Handoff ↗</button>
+          </div>
+          <div id="ho-list" class="stack"><div class="empty">No pending handoffs.</div></div>
+        </div>
+
+        <div class="card full">
+          <div class="card-header">
+            <div><h3 class="card-title">Connected Devices</h3><p class="card-desc">Live presence, battery level, active context &amp; Find My ping</p></div>
+            <button class="btn-pill stone sm" onclick="heartbeatBrowser(true)">Check In This Browser</button>
+          </div>
+          <div id="device-list" class="stack"><div class="empty">No devices registered yet. Start the Mac or Android companion to link them.</div></div>
         </div>
       </div>
     </section>
@@ -1053,7 +1118,7 @@
         <div class="dark-inner">
           <img src="/logo.png" alt="ShikharOS" style="width:48px;height:48px;display:block;margin:0 auto 12px;object-fit:contain;"/>
           <h2>Connect to Gemini</h2>
-          <p>StreamableHTTP MCP endpoint exposing 34 unified tools across Money, Tasks, Brain, Habits, WhatsApp &amp; Search.</p>
+          <p>StreamableHTTP MCP endpoint exposing 40 unified tools across Money, Tasks, Brain, Habits, WhatsApp, Continuity &amp; Search.</p>
           <pre id="gemini-web-info" class="code-block"></pre>
           <pre id="gemini-cli-info" class="code-block"></pre>
         </div>
@@ -1065,6 +1130,7 @@
         <div class="info-row"><span>Brain (6)</span><code>save_note, search_notes, list_notes, save_bookmark, list_bookmarks, mark_bookmark_read</code></div>
         <div class="info-row"><span>Habits (2)</span><code>log_habit, habit_streaks</code></div>
         <div class="info-row"><span>WhatsApp (7)</span><code>whatsapp_inbox, whatsapp_action_items, whatsapp_to_task, mute_whatsapp_chat, list_whatsapp_messages, search_whatsapp, mark_whatsapp_read</code></div>
+        <div class="info-row"><span>Continuity (6)</span><code>get_clipboard, set_clipboard, send_handoff, list_handoffs, list_devices, ping_device</code></div>
         <div class="info-row"><span>Cross-OS (2)</span><code>search_everything, daily_briefing</code></div>
         <div class="info-row"><span>Android Ingest</span><code id="android-ingest-url">/v1/ingest/notification</code></div>
       </div>
@@ -1110,7 +1176,7 @@
       loadAll(true);
     }
     function showTab(name) {
-      ["overview", "money", "tasks", "brain", "health", "career", "gemini"].forEach(id => {
+      ["overview", "continuity", "money", "tasks", "brain", "health", "career", "gemini"].forEach(id => {
         const el = document.getElementById("tab-" + id);
         if (el) el.classList.toggle("hidden", id !== name);
       });
@@ -1147,11 +1213,12 @@
       }
       try {
         const waFilter = (document.getElementById("wa-filter")?.value || "").trim();
-        const [txs, budStatus, rems, notes, habs, tasks, subs, splitData, bms, waInbox, waMsgs] = await Promise.all([
+        const [txs, budStatus, rems, notes, habs, tasks, subs, splitData, bms, waInbox, waMsgs, contState] = await Promise.all([
           api("/v1/transactions?limit=25"), api("/v1/budgets/status"), api("/v1/reminders"), api("/v1/notes"),
           api("/v1/habits"), api("/v1/tasks"), api("/v1/subscriptions"), api("/v1/splits"),
           api("/v1/bookmarks"), api("/v1/whatsapp/inbox"),
-          api("/v1/whatsapp?limit=30" + (waFilter ? "&q=" + encodeURIComponent(waFilter) : ""))
+          api("/v1/whatsapp?limit=30" + (waFilter ? "&q=" + encodeURIComponent(waFilter) : "")),
+          api("/v1/continuity/state")
         ]);
         hasSyncedOnce = true;
 
@@ -1165,6 +1232,9 @@
         document.getElementById("count-bm").textContent = bms.filter(b => !b.read).length;
         document.getElementById("count-wa").textContent = waInbox.chats.reduce((n, c) => n + c.unread, 0);
         document.getElementById("count-hab").textContent = habs.length;
+        const devsAll = contState.devices || [];
+        document.getElementById("count-dev").textContent = devsAll.filter(d => d.status === "online").length || devsAll.length;
+        renderContinuity(contState);
 
         const budHtml = renderBudgetHtml(budStatus);
         document.getElementById("overview-budgets").innerHTML = budHtml;
@@ -1328,6 +1398,206 @@
 
     checkHealth();
     loadAll(false);
+
+    // ---- Ecosystem Continuity helpers & real-time SSE ----
+    let latestClipData = null;
+    let sseAbort = null;
+
+    function getBrowserDeviceId() {
+      let id = localStorage.getItem("personalos_web_device_id");
+      if (!id) {
+        id = "web-" + (crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : Date.now().toString(36));
+        localStorage.setItem("personalos_web_device_id", id);
+      }
+      return id;
+    }
+
+    function renderContinuity(state) {
+      const clips = state.clipboard_history || [];
+      const devices = state.devices || [];
+      const handoffs = state.handoffs || [];
+      latestClipData = state.latest_clipboard || clips[0] || null;
+
+      document.getElementById("overview-clip").innerHTML = latestClipData
+        ? `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(latestClipData.content.slice(0, 120))}</div><div class="item-meta">${esc(latestClipData.source_device_name || latestClipData.source_platform || "Synced")} · ${esc(latestClipData.kind)}</div></div><button class="btn-pill dark sm" onclick="copyLatestClip()">Copy</button></div>`
+        : "<div class='empty'>Clipboard empty.</div>";
+
+      const devSummary = devices.slice(0, 3).map(d => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(d.name)}</div><div class="item-meta">${esc(d.platform)} · ${esc(d.status)}${d.battery_level !== null && d.battery_level !== undefined ? " · " + d.battery_level + "%" : ""}</div></div><button class="btn-pill stone sm" data-did="${esc(d.device_id)}" onclick="pingDevice(this.dataset.did)">Ping</button></div>`).join("");
+      const hoSummary = handoffs.slice(0, 2).map(h => `<div class="item-bar"><div class="item-main"><div class="item-title">↗ ${esc(h.title)}</div><div class="item-meta">From ${esc(h.source_device_name || "Device")}</div></div><button class="btn-pill dark sm" data-hid="${Number(h.id)}" data-url="${esc(h.url)}" onclick="openHandoff(this.dataset.hid, this.dataset.url)">Open</button></div>`).join("");
+      document.getElementById("overview-cont").innerHTML = (hoSummary + devSummary) || "<div class='empty'>No devices online yet.</div>";
+
+      document.getElementById("clip-list").innerHTML = clips.length
+        ? clips.map(c => `<div class="item-bar"><div class="item-main"><div class="item-title">${c.pinned ? "📌 " : ""}${esc(c.content.slice(0, 160))}</div><div class="item-meta">${esc(c.kind)} · ${esc(c.source_device_name || c.source_platform || "Device")} · ${new Date(c.created_at).toLocaleString()}</div></div><div class="item-actions"><button class="btn-pill dark sm" data-text="${esc(c.content)}" onclick="copyText(this.dataset.text)">Copy</button><button class="btn-pill stone sm" onclick="togglePinClip(${Number(c.id)}, ${!c.pinned})">${c.pinned ? "Unpin" : "Pin"}</button><button class="btn-pill stone sm" onclick="deleteClip(${Number(c.id)})">✕</button></div></div>`).join("")
+        : "<div class='empty'>No clipboard items synced yet.</div>";
+
+      document.getElementById("ho-list").innerHTML = handoffs.length
+        ? handoffs.map(h => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(h.title)}</div><div class="item-meta">${esc(h.kind)} · from ${esc(h.source_device_name || "Device")}${h.url ? " · " + esc(h.url.slice(0, 60)) : ""}</div></div><div class="item-actions"><button class="btn-pill dark sm" data-hid="${Number(h.id)}" data-url="${esc(h.url)}" onclick="openHandoff(this.dataset.hid, this.dataset.url)">${h.url ? "Open ↗" : "Accept"}</button><button class="btn-pill stone sm" onclick="dismissHandoff(${Number(h.id)})">Dismiss</button></div></div>`).join("")
+        : "<div class='empty'>No pending handoffs.</div>";
+
+      const targetSel = document.getElementById("ho-target");
+      const prevSel = targetSel.value;
+      targetSel.innerHTML = `<option value="">Any Connected Device</option>` + devices.map(d => `<option value="${esc(d.device_id)}">${esc(d.name)} (${esc(d.platform)})</option>`).join("");
+      if (prevSel) targetSel.value = prevSel;
+
+      document.getElementById("device-list").innerHTML = devices.length
+        ? devices.map(d => `<div class="item-bar"><div class="item-main"><div class="item-title">${esc(d.name)} <span class="tag-pill ${d.status === 'online' ? 'good' : ''}">${esc(d.status)}</span></div><div class="item-meta">${esc(d.platform)}${d.battery_level !== null && d.battery_level !== undefined ? " · 🔋 " + d.battery_level + "%" + (d.is_charging ? "⚡" : "") : ""}${d.active_app ? " · App: " + esc(d.active_app) : ""} · Seen ${new Date(d.last_seen_at).toLocaleTimeString()}</div></div><div class="item-actions"><button class="btn-pill dark sm" data-did="${esc(d.device_id)}" onclick="pingDevice(this.dataset.did)">Ping / Ring</button></div></div>`).join("")
+        : "<div class='empty'>No devices registered yet.</div>";
+    }
+
+    async function refreshContinuityOnly() {
+      if (!localStorage.getItem("personalos_api_token")) return;
+      try {
+        const st = await api("/v1/continuity/state");
+        const devsAll = st.devices || [];
+        document.getElementById("count-dev").textContent = devsAll.filter(d => d.status === "online").length || devsAll.length;
+        renderContinuity(st);
+      } catch {}
+    }
+
+    async function copyText(txt) {
+      try {
+        await navigator.clipboard.writeText(txt || "");
+        setBanner("Copied to clipboard.", "ok");
+      } catch {
+        setBanner("Clipboard write blocked by browser — copy manually.", "err");
+      }
+    }
+    const copyLatestClip = () => latestClipData ? copyText(latestClipData.content) : setBanner("Clipboard is empty.", "err");
+
+    async function pushClipboard() {
+      const content = document.getElementById("clip-input").value.trim();
+      if (!content) return setBanner("Enter text or a URL to push to Universal Clipboard.", "err");
+      await postReload("/v1/continuity/clipboard", {
+        content,
+        source_device_id: getBrowserDeviceId(),
+        source_device_name: "Web Dashboard",
+        source_platform: "web"
+      }, "POST", ["clip-input"]);
+    }
+
+    async function pasteFromBrowserClip() {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text.trim()) return setBanner("Browser clipboard is empty.", "err");
+        document.getElementById("clip-input").value = text;
+        await pushClipboard();
+      } catch {
+        setBanner("Allow browser clipboard permission or paste manually.", "err");
+      }
+    }
+
+    const togglePinClip = (id, pinned) => postReload(`/v1/continuity/clipboard/${id}/pin`, { pinned }, "PATCH");
+    const deleteClip = (id) => postReload(`/v1/continuity/clipboard/${id}`, null, "DELETE");
+
+    async function sendHandoff() {
+      const title = document.getElementById("ho-title").value.trim();
+      const url = document.getElementById("ho-url").value.trim();
+      const text = document.getElementById("ho-text").value.trim();
+      const target_device_id = document.getElementById("ho-target").value || null;
+      if (!title && !url && !text) return setBanner("Enter a URL, title, or text for Handoff.", "err");
+      await postReload("/v1/continuity/handoffs", {
+        title, url, text, target_device_id,
+        source_device_id: getBrowserDeviceId(),
+        source_device_name: "Web Dashboard"
+      }, "POST", ["ho-title", "ho-url", "ho-text"]);
+    }
+
+    async function openHandoff(id, url) {
+      if (url && /^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer");
+      await postReload(`/v1/continuity/handoffs/${id}`, { status: "opened" }, "PATCH");
+    }
+    const dismissHandoff = (id) => postReload(`/v1/continuity/handoffs/${id}`, { status: "dismissed" }, "PATCH");
+
+    async function pingDevice(deviceId) {
+      try {
+        await api("/v1/continuity/devices/ping", {
+          method: "POST",
+          body: JSON.stringify({ target_device_id: deviceId, message: "Ping from Web Dashboard", source_device_name: "Web Dashboard" })
+        });
+        setBanner("Ping sent to device!", "ok");
+      } catch (e) { setBanner(e.message, "err"); }
+    }
+
+    async function heartbeatBrowser(manual = false) {
+      if (!localStorage.getItem("personalos_api_token")) return;
+      try {
+        await api("/v1/continuity/devices/heartbeat", {
+          method: "POST",
+          body: JSON.stringify({
+            device_id: getBrowserDeviceId(),
+            name: "Web Browser",
+            platform: "web",
+            active_app: "ShikharOS Dashboard",
+            capabilities: "clipboard,handoff,sse"
+          })
+        });
+        if (manual) refreshContinuityOnly();
+      } catch {}
+    }
+
+    async function connectContinuityStream() {
+      const token = localStorage.getItem("personalos_api_token") || "";
+      const stLabel = document.getElementById("continuity-stream-status");
+      if (!token) {
+        if (stLabel) stLabel.textContent = "Connect with API_BEARER_TOKEN to start live cross-device sync.";
+        return;
+      }
+      if (sseAbort) sseAbort.abort();
+      sseAbort = new AbortController();
+      try {
+        if (stLabel) stLabel.textContent = "Connecting live Continuity stream...";
+        const res = await fetch("/v1/continuity/stream", {
+          headers: { "Authorization": "Bearer " + token },
+          signal: sseAbort.signal
+        });
+        if (!res.ok || !res.body) throw new Error("Stream HTTP " + res.status);
+        if (stLabel) stLabel.textContent = "● Live SSE Sync active across Mac, Android & Web";
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const frames = buf.split("\n\n");
+          buf = frames.pop() || "";
+          for (const f of frames) {
+            const dataLine = f.split("\n").find(l => l.startsWith("data:"));
+            if (!dataLine) continue;
+            try {
+              const evt = JSON.parse(dataLine.slice(5).trim());
+              if (evt.type === "device.ping") {
+                const tid = evt.payload?.target_device_id || "";
+                if (!tid || tid === getBrowserDeviceId()) {
+                  setBanner(`🔔 Ping: ${evt.payload?.message || "Find My Device"}`, "ok");
+                }
+              } else if (evt.type !== "connected") {
+                refreshContinuityOnly();
+              }
+            } catch {}
+          }
+        }
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          if (stLabel) stLabel.textContent = "Live stream reconnecting...";
+          setTimeout(connectContinuityStream, 5000);
+        }
+      }
+    }
+
+    if (localStorage.getItem("personalos_api_token")) {
+      heartbeatBrowser(false);
+      connectContinuityStream();
+      setInterval(() => heartbeatBrowser(false), 60000);
+    }
+    const origSaveToken = saveToken;
+    saveToken = function() {
+      origSaveToken();
+      if (localStorage.getItem("personalos_api_token")) {
+        heartbeatBrowser(false);
+        connectContinuityStream();
+      }
+    };
   </script>
 </body>
 </html>

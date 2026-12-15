@@ -291,7 +291,7 @@ def test_whatsapp_ingest_export_and_read(client):
 
 def test_mcp_tools_all_registered_and_working():
     if _REGISTERED_TOOLS:
-        assert len(_REGISTERED_TOOLS) == 34
+        assert len(_REGISTERED_TOOLS) == 40
 
     # Verify list-returning MCP tools wrap results in dicts (not bare lists) for Gemini MCP compatibility
     tx_res = mcp_server.get_transactions(limit=20)
@@ -393,3 +393,113 @@ def test_list_tasks_mixes_dated_and_undated_tasks():
     services.create_task(title="Dated P3", priority="P3", due_at="2030-01-01T09:00:00+05:30")
     titles = [x["title"] for x in services.list_tasks(priority="P3")]
     assert titles.index("Dated P3") < titles.index("Undated P3")
+
+
+def test_ecosystem_continuity_devices_clipboard_handoff_and_sse(client):
+    # Register Mac & Android devices
+    mac = client.post(
+        "/v1/device/continuity/heartbeat",
+        headers=DEV_HDR,
+        json={
+            "device_id": "mac-air-1",
+            "name": "Shikhar's MacBook Air",
+            "platform": "mac",
+            "battery_level": 88,
+            "is_charging": True,
+            "active_app": "Chrome",
+            "capabilities": "clipboard,handoff,menubar",
+        },
+    )
+    assert mac.status_code == 200 and mac.json()["status"] == "online"
+
+    droid = client.post(
+        "/v1/device/continuity/heartbeat",
+        headers=DEV_HDR,
+        json={
+            "device_id": "android-galaxy-1",
+            "name": "Galaxy Phone",
+            "platform": "android",
+            "battery_level": 64,
+            "is_charging": False,
+        },
+    )
+    assert droid.status_code == 200
+    devs = client.get("/v1/continuity/devices", headers=API_HDR).json()
+    assert len(devs) >= 2
+
+    # Push Universal Clipboard + verify dedup + pin + delete
+    c1 = client.post(
+        "/v1/device/continuity/clipboard",
+        headers=DEV_HDR,
+        json={
+            "content": "https://example.com/ecosystem-spec",
+            "source_device_id": "mac-air-1",
+            "source_device_name": "Shikhar's MacBook Air",
+            "source_platform": "mac",
+        },
+    )
+    assert c1.status_code == 200 and c1.json()["pushed"] is True
+    assert c1.json()["item"]["kind"] == "url"
+
+    c_dup = client.post(
+        "/v1/device/continuity/clipboard",
+        headers=DEV_HDR,
+        json={"content": "https://example.com/ecosystem-spec", "source_device_id": "android-galaxy-1"},
+    )
+    assert c_dup.json()["duplicate"] is True
+
+    cid = c1.json()["item"]["id"]
+    pin = client.patch(f"/v1/continuity/clipboard/{cid}/pin", headers=API_HDR, json={"pinned": True})
+    assert pin.status_code == 200 and pin.json()["item"]["pinned"] is True
+
+    # Send Handoff and accept it
+    ho = client.post(
+        "/v1/device/continuity/handoffs",
+        headers=DEV_HDR,
+        json={
+            "title": "Continue reading spec",
+            "url": "https://example.com/handoff-target",
+            "source_device_id": "android-galaxy-1",
+            "source_device_name": "Galaxy Phone",
+            "target_device_id": "mac-air-1",
+        },
+    )
+    assert ho.status_code == 200
+    hid = ho.json()["id"]
+
+    state = client.get("/v1/device/continuity/state?device_id=mac-air-1", headers=DEV_HDR).json()
+    assert state["latest_clipboard"]["id"] == cid
+    assert any(h["id"] == hid for h in state["handoffs"])
+
+    opened = client.patch(f"/v1/device/continuity/handoffs/{hid}", headers=DEV_HDR, json={"status": "opened"})
+    assert opened.status_code == 200 and opened.json()["handoff"]["status"] == "opened"
+    assert all(h["id"] != hid for h in client.get("/v1/continuity/handoffs", headers=API_HDR).json())
+
+    # Ping & SSE stream once=1 smoke check
+    ping = client.post(
+        "/v1/continuity/devices/ping",
+        headers=API_HDR,
+        json={"target_device_id": "android-galaxy-1", "message": "Find phone"},
+    )
+    assert ping.status_code == 200 and ping.json()["pinged"] is True
+
+    sse = client.get("/v1/continuity/stream?once=1", headers=API_HDR)
+    assert sse.status_code == 200
+    assert "event: connected" in sse.text
+
+    # MCP Continuity tools + Universal Search integration
+    mcp_clip = mcp_server.set_clipboard("MCP synced snippet", device_name="Gemini", pinned=False)
+    assert mcp_clip["pushed"] is True
+    assert mcp_server.get_clipboard(limit=5)["count"] >= 1
+    mcp_ho = mcp_server.send_handoff(title="Gemini link", url="https://ai.google.dev")
+    assert mcp_ho["id"] > 0
+    assert mcp_server.list_handoffs()["count"] >= 1
+    assert mcp_server.list_devices()["count"] >= 2
+    assert mcp_server.ping_device(device_id="mac-air-1")["pinged"] is True
+
+    hits = mcp_server.search_everything("ecosystem-spec")
+    assert len(hits["results"]["clipboard"]) >= 1
+
+    # Delete clipboard item cleanly
+    d_res = client.delete(f"/v1/continuity/clipboard/{cid}", headers=API_HDR)
+    assert d_res.status_code == 200 and d_res.json()["deleted"] is True

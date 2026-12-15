@@ -3,12 +3,16 @@ package com.personal.os
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
@@ -154,6 +158,7 @@ class MainActivity : Activity() {
             return
         }
 
+        sendDeviceHeartbeat()
         syncBanner.text = "Syncing live data from PersonalOS..."
         syncBanner.background = UiTheme.roundedBox(this, UiTheme.cStone, 12)
         syncBanner.setTextColor(UiTheme.cMuted)
@@ -189,11 +194,13 @@ class MainActivity : Activity() {
                         val splits = json.optJSONArray("splits") ?: JSONArray()
                         val bookmarks = json.optJSONArray("bookmarks") ?: JSONArray()
                         val wa = json.optJSONArray("whatsapp") ?: JSONArray()
+                        val cont = json.optJSONObject("continuity")
+                        val devCount = cont?.optJSONArray("devices")?.length() ?: 0
 
-                        syncBanner.text = "Synced · ${tasks.length()} task(s), ${rems.length()} reminder(s), ${txs.length()} tx, ${wa.length()} WA"
+                        syncBanner.text = "Synced · ${tasks.length()} task(s), ${rems.length()} reminder(s), ${txs.length()} tx, $devCount device(s)"
                         syncBanner.background = UiTheme.roundedBox(this@MainActivity, UiTheme.cPeriwinkle, 12)
                         syncBanner.setTextColor(UiTheme.cNavy)
-                        renderStatPills(tasks.length(), rems.length(), txs.length(), splits.length(), notes.length() + bookmarks.length(), wa.length(), habits.length(), budgets.length())
+                        renderStatPills(tasks.length(), rems.length(), txs.length(), splits.length(), notes.length() + bookmarks.length(), wa.length(), habits.length(), devCount)
                         renderDashboardCards()
                     } else {
                         syncBanner.text = "Sync failed (HTTP $code). Check Settings → Token."
@@ -205,14 +212,14 @@ class MainActivity : Activity() {
     }
 
     private fun renderStatPills(
-        tasks: Int, rems: Int, txs: Int, splits: Int, brain: Int, wa: Int, habits: Int, budgets: Int
+        tasks: Int, rems: Int, txs: Int, splits: Int, brain: Int, wa: Int, habits: Int, devices: Int
     ) {
         statStrip.removeAllViews()
         val items = listOf(
+            "Continuity: $devices" to "continuity",
             "Tasks: $tasks" to "tasks",
             "Reminders: $rems" to "tasks",
-            "Tx: $txs · Budgets: $budgets" to "money",
-            "Splits: $splits" to "money",
+            "Tx: $txs · Splits: $splits" to "money",
             "Brain: $brain" to "brain",
             "WhatsApp: $wa" to "career",
             "Habits: $habits" to "health"
@@ -282,10 +289,17 @@ class MainActivity : Activity() {
         val bookmarks = data.optJSONArray("bookmarks") ?: JSONArray()
         val waMsgs = data.optJSONArray("whatsapp") ?: JSONArray()
         val briefing = data.optJSONObject("briefing")
+        val continuity = data.optJSONObject("continuity") ?: JSONObject()
 
         if (activeTab == "overview" && briefing != null) {
             dashboardCardsBox.addView(buildBriefingCard(briefing))
             dashboardCardsBox.addView(buildQuickCaptureCard())
+            dashboardCardsBox.addView(buildContinuityCard(continuity, compact = true))
+        }
+        if (activeTab == "continuity") {
+            dashboardCardsBox.addView(buildContinuityCard(continuity, compact = false))
+            dashboardCardsBox.addView(buildHandoffCard(continuity))
+            dashboardCardsBox.addView(buildDevicesCard(continuity))
         }
         if (activeTab == "overview" || activeTab == "tasks") {
             dashboardCardsBox.addView(buildTasksCard(tasks, limit = if (activeTab == "overview") 4 else 30))
@@ -322,7 +336,7 @@ class MainActivity : Activity() {
                 }
             })
             dark.addView(TextView(this).apply {
-                text = "Connected to Gemini · 39 Tools"
+                text = "Connected to Gemini · 40 Tools"
                 typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
                 textSize = 22f
                 setTextColor(UiTheme.cIce)
@@ -768,6 +782,252 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun sendDeviceHeartbeat() {
+        val base = Config.url(this)
+        val tok = Config.token(this)
+        if (!base.startsWith("https://") || tok.isBlank()) return
+        val battIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val pct = if (level >= 0 && scale > 0) (level * 100) / scale else null
+        val status = battIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+
+        val payload = JSONObject().apply {
+            put("device_id", Config.deviceId(this@MainActivity))
+            put("name", Config.deviceName(this@MainActivity))
+            put("platform", "android")
+            if (pct != null) put("battery_level", pct)
+            put("is_charging", charging)
+            put("active_app", "PersonalOS")
+            put("capabilities", "clipboard,handoff,notifications,alarms")
+        }
+        val req = Request.Builder()
+            .url("$base/v1/device/continuity/heartbeat")
+            .header("Authorization", "Bearer $tok")
+            .post(payload.toString().toRequestBody(jsonMedia))
+            .build()
+        client.newCall(req).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {}
+            override fun onResponse(call: Call, response: Response) { response.close() }
+        })
+    }
+
+    private fun copyToPhoneClipboard(text: String) {
+        if (text.isBlank()) return
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("ShikharOS", text))
+        Config.setLastClipHash(this, Config.sha256(text.trim()))
+        Toast.makeText(this, "Copied to phone clipboard", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun pushPhoneClipboard() {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        val txt = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+        if (txt.isBlank()) {
+            Toast.makeText(this, "Phone clipboard is empty", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Config.setLastClipHash(this, Config.sha256(txt))
+        val payload = JSONObject()
+            .put("content", txt)
+            .put("source_device_id", Config.deviceId(this))
+            .put("source_device_name", Config.deviceName(this))
+            .put("source_platform", "android")
+        postDeviceJson("/v1/device/continuity/clipboard", payload) {
+            Toast.makeText(this, "Clipboard sent to Mac & Web ↗", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showHandoffDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val tIn = UiTheme.inputField(this, "Title (optional)")
+        val uIn = UiTheme.inputField(this, "URL https://... (optional)")
+        val bIn = UiTheme.inputField(this, "Text or snippet (optional)")
+        box.addView(tIn); box.addView(uIn); box.addView(bIn)
+        showStyledDialog("Send Handoff", box) {
+            val payload = JSONObject()
+                .put("title", tIn.text.toString().trim())
+                .put("url", uIn.text.toString().trim())
+                .put("text", bIn.text.toString().trim())
+                .put("source_device_id", Config.deviceId(this))
+                .put("source_device_name", Config.deviceName(this))
+            postDeviceJson("/v1/device/continuity/handoffs", payload) {
+                Toast.makeText(this, "Handoff sent ↗", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun buildContinuityCard(continuity: JSONObject, compact: Boolean): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "Universal Clipboard", "Synced across Mac, Android & Web", "Send Phone ↗") {
+            pushPhoneClipboard()
+        }
+        val latest = continuity.optJSONObject("latest_clipboard")
+        val history = continuity.optJSONArray("clipboard_history") ?: JSONArray()
+        if (latest == null && history.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "Nothing in Universal Clipboard yet. Copy on Mac or tap Send Phone ↗."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        val count = if (compact) 1 else minOf(history.length(), 10)
+        for (i in 0 until count) {
+            val item = if (history.length() > i) history.getJSONObject(i) else latest ?: continue
+            val content = item.optString("content", "")
+            val src = item.optString("source_device_name", item.optString("source_platform", "Device"))
+            val kind = item.optString("kind", "text")
+            val row = UiTheme.itemRow(this)
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = UiTheme.dp(this@MainActivity, 8)
+                }
+            }
+            left.addView(TextView(this).apply {
+                text = content.take(160)
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 13.5f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            left.addView(TextView(this).apply {
+                text = "$kind · from $src"
+                textSize = 11.5f
+                setTextColor(UiTheme.cMuted)
+            })
+            line.addView(left)
+            line.addView(UiTheme.compactPill(this, "Copy", UiTheme.cNavy, UiTheme.cCanvas) {
+                copyToPhoneClipboard(content)
+            })
+            row.addView(line)
+            card.addView(row)
+        }
+        if (compact) {
+            card.addView(UiTheme.pillButton(this, "Open Continuity Hub →", UiTheme.cCharcoal) {
+                selectHomeTab("continuity")
+            })
+        }
+        return card
+    }
+
+    private fun buildHandoffCard(continuity: JSONObject): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "Handoff Queue", "Continue tabs, links & notes across devices", "+ Handoff") {
+            showHandoffDialog()
+        }
+        val handoffs = continuity.optJSONArray("handoffs") ?: JSONArray()
+        if (handoffs.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No pending handoffs. Share any link to PersonalOS → Send via Handoff."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(handoffs.length(), 10)) {
+            val h = handoffs.getJSONObject(i)
+            val id = h.getInt("id")
+            val title = h.optString("title", "Handoff")
+            val url = h.optString("url", "")
+            val hoText = h.optString("text", "")
+            val src = h.optString("source_device_name", "Device")
+            val row = UiTheme.itemRow(this)
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = UiTheme.dp(this@MainActivity, 8)
+                }
+            }
+            left.addView(TextView(this).apply {
+                text = title
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            left.addView(TextView(this).apply {
+                text = "From $src" + if (url.isNotBlank()) " · $url" else if (hoText.isNotBlank()) " · ${hoText.take(60)}" else ""
+                textSize = 11.5f
+                setTextColor(UiTheme.cMuted)
+            })
+            line.addView(left)
+            line.addView(UiTheme.compactPill(this, if (url.startsWith("http")) "Open ↗" else "Copy", UiTheme.cOrange, UiTheme.cCanvas) {
+                if (url.startsWith("http")) {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } else if (hoText.isNotBlank()) {
+                    copyToPhoneClipboard(hoText)
+                }
+                postDeviceJson("/v1/device/continuity/handoffs/$id", JSONObject().put("status", "opened"), method = "PATCH") {}
+            })
+            row.addView(line)
+            card.addView(row)
+        }
+        return card
+    }
+
+    private fun buildDevicesCard(continuity: JSONObject): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "Connected Devices", "Mac, Android & Web ecosystem hub", "Refresh") {
+            loadDashboard()
+        }
+        val devices = continuity.optJSONArray("devices") ?: JSONArray()
+        if (devices.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No connected devices yet."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until devices.length()) {
+            val d = devices.getJSONObject(i)
+            val did = d.getString("device_id")
+            val name = d.optString("name", did)
+            val plat = d.optString("platform", "")
+            val status = d.optString("status", "offline")
+            val batt = if (d.isNull("battery_level")) "" else " · 🔋 ${d.optInt("battery_level")}%"
+            val appName = d.optString("active_app", "")
+            val row = UiTheme.itemRow(this)
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = UiTheme.dp(this@MainActivity, 8)
+                }
+            }
+            left.addView(TextView(this).apply {
+                text = "$name ($status)"
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(if (status == "online") UiTheme.cGood else UiTheme.cCharcoal)
+            })
+            left.addView(TextView(this).apply {
+                text = "$plat$batt" + if (appName.isNotBlank()) " · $appName" else ""
+                textSize = 11.5f
+                setTextColor(UiTheme.cMuted)
+            })
+            line.addView(left)
+            line.addView(UiTheme.compactPill(this, "Ping", UiTheme.cNavy, UiTheme.cCanvas) {
+                val body = JSONObject()
+                    .put("target_device_id", did)
+                    .put("message", "Ping from ${Config.deviceName(this)}")
+                    .put("source_device_name", Config.deviceName(this))
+                postDeviceJson("/v1/device/continuity/ping", body) {
+                    Toast.makeText(this, "Ping sent to $name 🔔", Toast.LENGTH_SHORT).show()
+                }
+            })
+            row.addView(line)
+            card.addView(row)
+        }
+        return card
+    }
+
     private fun buildBriefingCard(briefing: JSONObject): LinearLayout {
         val card = UiTheme.cardContainer(this, UiTheme.cPeriwinkle, 18)
         card.addView(TextView(this).apply {
@@ -1172,6 +1432,16 @@ class MainActivity : Activity() {
     }
 
     private fun handleShareIntent(intent: Intent?) {
+        val openTab = intent?.getStringExtra("open_tab")
+        if (!openTab.isNullOrBlank()) {
+            intent.removeExtra("open_tab")
+            selectHomeTab(openTab)
+        }
+        val copyClip = intent?.getStringExtra("copy_clip_text")
+        if (!copyClip.isNullOrBlank()) {
+            intent.removeExtra("copy_clip_text")
+            copyToPhoneClipboard(copyClip)
+        }
         if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("text/plain") != true) return
         val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
         val sharedTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
@@ -1180,6 +1450,8 @@ class MainActivity : Activity() {
         val urlRegex = Regex("https?://\\S+")
         val foundUrl = urlRegex.find(sharedText)?.value
         val kindChoices = arrayOf(
+            "Send via Handoff (Mac / Web)",
+            "Copy to Universal Clipboard",
             if (foundUrl != null) "Save as Bookmark" else "Save as Note",
             "Save as Task (P2)",
             "Save as Note"
@@ -1189,6 +1461,27 @@ class MainActivity : Activity() {
             .setItems(kindChoices) { _, idx ->
                 val choice = kindChoices[idx]
                 when {
+                    choice.contains("Handoff") -> {
+                        val payload = JSONObject()
+                            .put("title", sharedTitle.ifBlank { sharedText.take(120) })
+                            .put("url", foundUrl.orEmpty())
+                            .put("text", if (foundUrl == null) sharedText else "")
+                            .put("source_device_id", Config.deviceId(this))
+                            .put("source_device_name", Config.deviceName(this))
+                        postDeviceJson("/v1/device/continuity/handoffs", payload) {
+                            Toast.makeText(this, "Sent via Handoff ↗", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    choice.contains("Clipboard") -> {
+                        val payload = JSONObject()
+                            .put("content", sharedText)
+                            .put("source_device_id", Config.deviceId(this))
+                            .put("source_device_name", Config.deviceName(this))
+                            .put("source_platform", "android")
+                        postDeviceJson("/v1/device/continuity/clipboard", payload) {
+                            Toast.makeText(this, "Copied to Universal Clipboard", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     choice.contains("Bookmark") && foundUrl != null -> {
                         val title = sharedTitle.ifBlank { sharedText.replace(foundUrl, "").trim().ifBlank { foundUrl.take(80) } }
                         postDeviceJson("/v1/device/bookmarks", JSONObject().put("title", title).put("url", foundUrl).put("tags", "shared")) {
@@ -1352,6 +1645,7 @@ class MainActivity : Activity() {
         val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val tabs = listOf(
             "overview" to "Overview",
+            "continuity" to "Continuity",
             "tasks" to "Tasks",
             "money" to "Money & Splits",
             "brain" to "Notes & Links",
@@ -1467,6 +1761,10 @@ class MainActivity : Activity() {
             textSize = 19f
             setTextColor(UiTheme.cCharcoal)
         })
+        connCard.addView(UiTheme.microLabel(this, "DEVICE NAME (FOR CONTINUITY)"))
+        val deviceNameInput = UiTheme.inputField(this, "Galaxy Phone", Config.deviceName(this))
+        connCard.addView(deviceNameInput)
+
         connCard.addView(UiTheme.microLabel(this, "HTTPS GATEWAY URL"))
         val urlInput = UiTheme.inputField(this, "https://personal-os-mcp-u6lw.onrender.com", Config.url(this)).apply {
             typeface = Typeface.MONOSPACE
@@ -1522,8 +1820,10 @@ class MainActivity : Activity() {
         connCard.addView(tokenRow)
 
         connCard.addView(UiTheme.pillButton(this, "Save Connection ↗", UiTheme.cOrange) {
+            Config.setDeviceName(this@MainActivity, deviceNameInput.text.toString())
             Config.save(this@MainActivity, urlInput.text.toString(), tokenInput.text.toString())
             ReminderWorkers.enqueueTokenRegistration(this@MainActivity)
+            sendDeviceHeartbeat()
             Toast.makeText(this@MainActivity, "Connection saved", Toast.LENGTH_SHORT).show()
         })
         connCard.addView(UiTheme.pillButton(this, "Test Server & Token ↗", UiTheme.cCharcoal) {

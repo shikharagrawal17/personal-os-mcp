@@ -194,3 +194,45 @@ class DevicePushToken(Base):
     fcm_token: Mapped[str] = mapped_column(String(512))
     platform: Mapped[str] = mapped_column(String(32), default="android")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ConnectedDevice(Base):
+    __tablename__ = "connected_devices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(120), unique=True)
+    name: Mapped[str] = mapped_column(String(140), default="Unknown Device")
+    platform: Mapped[str] = mapped_column(String(32), default="unknown")
+    battery_level: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    is_charging: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    active_app: Mapped[str] = mapped_column(String(160), default="")
+    capabilities: Mapped[str] = mapped_column(String(240), default="")
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now(), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClipboardItem(Base):
+    __tablename__ = "clipboard_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    content: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(24), default="text")
+    content_hash: Mapped[str] = mapped_column(String(64), index=True)
+    source_device_id: Mapped[str] = mapped_column(String(120), default="")
+    source_device_name: Mapped[str] = mapped_column(String(140), default="")
+    source_platform: Mapped[str] = mapped_column(String(32), default="")
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now(), index=True)
+
+
+class HandoffItem(Base):
+    __tablename__ = "handoff_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(240), default="")
+    url: Mapped[str] = mapped_column(Text, default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(32), default="link")
+    source_device_id: Mapped[str] = mapped_column(String(120), default="")
+    source_device_name: Mapped[str] = mapped_column(String(140), default="")
+    target_device_id: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now(), index=True)
+    opened_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

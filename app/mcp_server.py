@@ -267,16 +267,70 @@ def mute_whatsapp_chat(chat: str, muted: bool = True) -> dict:
     return services.set_whatsapp_chat_muted(chat, muted)
 
 
+# ---------------- Ecosystem Continuity (Clipboard, Handoff & Devices) ----------------
+
+@mcp.tool()
+def get_clipboard(limit: int = 10) -> dict:
+    """Get Universal Clipboard history across Mac, Android, and Web (latest item first)."""
+    items = services.list_clipboard(limit=limit)
+    return {"count": len(items), "latest": items[0] if items else None, "items": items}
+
+
+@mcp.tool()
+def set_clipboard(content: str, device_name: str = "Gemini", pinned: bool = False) -> dict:
+    """Push text, a URL, or a code snippet to the Universal Clipboard across all synced devices."""
+    return services.push_clipboard(
+        content=content,
+        source_device_id="gemini-mcp",
+        source_device_name=device_name,
+        source_platform="mcp",
+        pinned=pinned,
+    )
+
+
+@mcp.tool()
+def send_handoff(title: str = "", url: str = "", text: str = "", target_device: str = "") -> dict:
+    """Send a URL, note, or snippet to open on another connected device (Android, Mac, or Web)."""
+    return services.create_handoff(
+        title=title,
+        url=url,
+        text=text,
+        source_device_id="gemini-mcp",
+        source_device_name="Gemini",
+        target_device_id=target_device or None,
+    )
+
+
+@mcp.tool()
+def list_handoffs(include_opened: bool = False) -> dict:
+    """List pending (or recently opened) cross-device Handoff items."""
+    items = services.list_handoffs(include_opened=include_opened)
+    return {"count": len(items), "handoffs": items}
+
+
+@mcp.tool()
+def list_devices() -> dict:
+    """List all registered companion devices (Android, Mac, Web) with online status and battery level."""
+    items = services.list_devices()
+    return {"count": len(items), "devices": items}
+
+
+@mcp.tool()
+def ping_device(device_id: str = "", message: str = "Find My Device ping from Gemini") -> dict:
+    """Ring or notify a companion device across the ecosystem via FCM/real-time stream."""
+    return services.ping_device(target_device_id=device_id, message=message, source_device_name="Gemini")
+
+
 # ---------------- Cross-OS Search & Unified Briefing ----------------
 
 @mcp.tool()
 def search_everything(query: str, limit: int = 25) -> dict:
-    """Universal search across transactions, tasks, reminders, notes, bookmarks, subscriptions, splits, and WhatsApp."""
+    """Universal search across transactions, tasks, reminders, notes, bookmarks, subscriptions, splits, WhatsApp, clipboard, and handoffs."""
     return services.search_everything(query=query, limit=limit)
 
 
 @mcp.tool()
 def daily_briefing() -> dict:
-    """Return a unified personal briefing across spend, open tasks, reminders, upcoming bills, IOUs, reading list, WhatsApp inbox and action items, pinned notes, and habits."""
+    """Return a unified personal briefing across spend, open tasks, reminders, upcoming bills, IOUs, reading list, WhatsApp, Continuity devices/clipboard/handoffs, pinned notes, and habits."""
     return services.unified_briefing()
 

@@ -1,11 +1,14 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from .config import settings
 from .db import SessionLocal
+from .events import event_bus
 from .models import DevicePushToken, Transaction
 from .parser import parse_notification
 from .push import notify_devices_sync_reminders
@@ -136,6 +139,49 @@ class WhatsAppToTaskIn(BaseModel):
 class WhatsAppImportIn(BaseModel):
     chat_name: str = "WhatsApp Export"
     export_text: str
+
+
+class DeviceHeartbeatIn(BaseModel):
+    device_id: str
+    name: str = ""
+    platform: str = "unknown"
+    battery_level: Optional[int] = None
+    is_charging: Optional[bool] = None
+    active_app: str = ""
+    capabilities: str = ""
+
+
+class DevicePingIn(BaseModel):
+    target_device_id: str = ""
+    message: str = "Ping from ShikharOS"
+    source_device_name: str = ""
+
+
+class ClipboardIn(BaseModel):
+    content: str
+    kind: str = ""
+    source_device_id: str = ""
+    source_device_name: str = ""
+    source_platform: str = ""
+    pinned: bool = False
+
+
+class ClipboardPinIn(BaseModel):
+    pinned: bool = True
+
+
+class HandoffIn(BaseModel):
+    title: str = ""
+    url: str = ""
+    text: str = ""
+    kind: str = ""
+    source_device_id: str = ""
+    source_device_name: str = ""
+    target_device_id: Optional[str] = None
+
+
+class HandoffStatusIn(BaseModel):
+    status: str = "opened"
 
 
 @router.get("/health")
@@ -451,4 +497,131 @@ def device_dashboard(limit: int = 25):
         "whatsapp": services.list_whatsapp_messages(limit=30),
         "whatsapp_inbox": services.whatsapp_inbox(),
         "briefing": services.unified_briefing(),
+        "continuity": services.continuity_state(),
     }
+
+
+# ---------------- Ecosystem Continuity Routes (Devices, Clipboard, Handoff, SSE) ----------------
+
+@router.get("/v1/continuity/state", dependencies=API)
+@router.get("/v1/device/continuity/state", dependencies=DEVICE)
+def continuity_state_api(device_id: str = ""):
+    return services.continuity_state(device_id=device_id)
+
+
+@router.get("/v1/continuity/devices", dependencies=API)
+@router.get("/v1/device/continuity/devices", dependencies=DEVICE)
+def list_devices_api():
+    return services.list_devices()
+
+
+@router.post("/v1/continuity/devices/heartbeat", dependencies=API)
+@router.post("/v1/device/continuity/heartbeat", dependencies=DEVICE)
+def device_heartbeat_api(p: DeviceHeartbeatIn):
+    try:
+        return services.upsert_device(**p.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.post("/v1/continuity/devices/ping", dependencies=API)
+@router.post("/v1/device/continuity/ping", dependencies=DEVICE)
+def ping_device_api(p: DevicePingIn):
+    return services.ping_device(**p.model_dump())
+
+
+@router.get("/v1/continuity/clipboard", dependencies=API)
+@router.get("/v1/device/continuity/clipboard", dependencies=DEVICE)
+def list_clipboard_api(limit: int = 25):
+    return services.list_clipboard(limit=limit)
+
+
+@router.post("/v1/continuity/clipboard", dependencies=API)
+@router.post("/v1/device/continuity/clipboard", dependencies=DEVICE)
+def push_clipboard_api(p: ClipboardIn):
+    try:
+        return services.push_clipboard(**p.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.patch("/v1/continuity/clipboard/{item_id}/pin", dependencies=API)
+@router.patch("/v1/device/continuity/clipboard/{item_id}/pin", dependencies=DEVICE)
+def pin_clipboard_api(item_id: int, p: ClipboardPinIn):
+    res = services.pin_clipboard(item_id, pinned=p.pinned)
+    if not res.get("updated"):
+        raise HTTPException(404, res.get("error"))
+    return res
+
+
+@router.delete("/v1/continuity/clipboard/{item_id}", dependencies=API)
+@router.delete("/v1/device/continuity/clipboard/{item_id}", dependencies=DEVICE)
+def delete_clipboard_api(item_id: int):
+    res = services.delete_clipboard(item_id)
+    if not res.get("deleted"):
+        raise HTTPException(404, res.get("error"))
+    return res
+
+
+@router.get("/v1/continuity/handoffs", dependencies=API)
+@router.get("/v1/device/continuity/handoffs", dependencies=DEVICE)
+def list_handoffs_api(device_id: str = "", include_opened: bool = False, limit: int = 30):
+    return services.list_handoffs(target_device_id=device_id, include_opened=include_opened, limit=limit)
+
+
+@router.post("/v1/continuity/handoffs", dependencies=API)
+@router.post("/v1/device/continuity/handoffs", dependencies=DEVICE)
+def create_handoff_api(p: HandoffIn):
+    try:
+        return services.create_handoff(**p.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.patch("/v1/continuity/handoffs/{handoff_id}", dependencies=API)
+@router.patch("/v1/device/continuity/handoffs/{handoff_id}", dependencies=DEVICE)
+def update_handoff_api(handoff_id: int, p: HandoffStatusIn):
+    res = services.update_handoff_status(handoff_id, status=p.status)
+    if not res.get("updated"):
+        raise HTTPException(400 if "must be" in res.get("error", "") else 404, res.get("error"))
+    return res
+
+
+async def _continuity_sse(request: Request, since: int = 0, once: bool = False):
+    last_id_hdr = request.headers.get("last-event-id", "")
+    since_id = since or (int(last_id_hdr) if last_id_hdr.isdigit() else 0)
+    queue, replay = event_bus.subscribe(since_id=since_id)
+
+    async def gen():
+        try:
+            yield event_bus.format_sse({"id": event_bus.latest_seq(), "type": "connected", "payload": {"seq": event_bus.latest_seq()}, "ts": datetime.now(timezone.utc).isoformat()})
+            for evt in replay:
+                yield event_bus.format_sse(evt)
+            if once:
+                return
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    evt = await asyncio.wait_for(queue.get(), timeout=20.0)
+                    yield event_bus.format_sse(evt)
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            event_bus.unsubscribe(queue)
+
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/v1/continuity/stream", dependencies=API)
+async def continuity_stream_api(request: Request, since: int = 0, once: bool = False):
+    return await _continuity_sse(request, since=since, once=once)
+
+
+@router.get("/v1/device/continuity/stream", dependencies=DEVICE)
+async def continuity_stream_device(request: Request, since: int = 0, once: bool = False):
+    return await _continuity_sse(request, since=since, once=once)

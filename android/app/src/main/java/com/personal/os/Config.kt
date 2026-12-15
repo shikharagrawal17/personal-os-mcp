@@ -1,6 +1,8 @@
 package com.personal.os
 
 import android.content.Context
+import android.os.Build
+import java.security.MessageDigest
 import java.util.UUID
 
 object Config {
@@ -121,5 +123,30 @@ object Config {
         }
         prefs.edit().putString("seen_ingest_keys_v1", list.joinToString("|")).apply()
         return false
+    }
+
+    fun deviceName(c: Context): String {
+        val saved = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("device_name", "") ?: ""
+        return saved.ifBlank { "${Build.MANUFACTURER} ${Build.MODEL}".trim() }
+    }
+
+    fun setDeviceName(c: Context, name: String) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("device_name", name.trim())
+            .apply()
+    }
+
+    fun lastClipHash(c: Context): String =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last_clip_hash", "") ?: ""
+
+    fun setLastClipHash(c: Context, hash: String) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("last_clip_hash", hash)
+            .apply()
+    }
+
+    fun sha256(text: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 }

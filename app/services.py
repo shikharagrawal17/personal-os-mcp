@@ -7,13 +7,17 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import func, or_, select
 from .categorizer import infer_category
 from .config import LOCAL_TZ, local_today, month_bounds_utc, settings
-from .push import notify_devices_sync_reminders
+from .events import event_bus
+from .push import notify_devices_data, notify_devices_sync_reminders
 from .db import SessionLocal
 from .models import (
     Bookmark,
     Budget,
+    ClipboardItem,
+    ConnectedDevice,
     Habit,
     HabitLog,
+    HandoffItem,
     Note,
     Reminder,
     SplitEntry,
@@ -1066,6 +1070,344 @@ def import_whatsapp_export(chat_name: str, export_text: str) -> Dict[str, Any]:
     return {"imported": inserted, "skipped": skipped, "chat_name": clean_chat}
 
 
+# ---------------- Ecosystem Continuity (Devices, Clipboard & Handoff) ----------------
+
+_URL_RE = re.compile(r"^https?://\S+$", re.I)
+
+
+def _device_dict(d: ConnectedDevice) -> Dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    seen = d.last_seen_at if d.last_seen_at.tzinfo else d.last_seen_at.replace(tzinfo=timezone.utc)
+    age_s = max(0, int((now - seen).total_seconds()))
+    status = "online" if age_s <= 180 else "idle" if age_s <= 900 else "offline"
+    return {
+        "id": d.id,
+        "device_id": d.device_id,
+        "name": d.name,
+        "platform": d.platform,
+        "battery_level": d.battery_level,
+        "is_charging": d.is_charging,
+        "active_app": d.active_app,
+        "capabilities": [c.strip() for c in (d.capabilities or "").split(",") if c.strip()],
+        "status": status,
+        "seconds_since_seen": age_s,
+        "last_seen_at": _iso_utc(d.last_seen_at),
+    }
+
+
+def _clipboard_dict(c: ClipboardItem) -> Dict[str, Any]:
+    return {
+        "id": c.id,
+        "content": c.content,
+        "kind": c.kind,
+        "source_device_id": c.source_device_id,
+        "source_device_name": c.source_device_name,
+        "source_platform": c.source_platform,
+        "pinned": c.pinned,
+        "created_at": _iso_utc(c.created_at),
+    }
+
+
+def _handoff_dict(h: HandoffItem) -> Dict[str, Any]:
+    return {
+        "id": h.id,
+        "title": h.title,
+        "url": h.url,
+        "text": h.text,
+        "kind": h.kind,
+        "source_device_id": h.source_device_id,
+        "source_device_name": h.source_device_name,
+        "target_device_id": h.target_device_id,
+        "status": h.status,
+        "created_at": _iso_utc(h.created_at),
+        "opened_at": _iso_utc(h.opened_at),
+    }
+
+
+def upsert_device(
+    *,
+    device_id: str,
+    name: str = "",
+    platform: str = "unknown",
+    battery_level: Optional[int] = None,
+    is_charging: Optional[bool] = None,
+    active_app: str = "",
+    capabilities: str = "",
+) -> Dict[str, Any]:
+    """Register or refresh a companion device's live presence and telemetry."""
+    did = (device_id or "").strip()[:120]
+    if not did:
+        raise ValueError("device_id is required")
+    now = datetime.now(timezone.utc)
+    clean_batt = max(0, min(100, int(battery_level))) if battery_level is not None else None
+    clean_plat = (platform or "unknown").strip().lower()[:32]
+    clean_name = (name or "").strip()[:140]
+    with SessionLocal() as db:
+        row = db.scalar(select(ConnectedDevice).where(ConnectedDevice.device_id == did))
+        if row:
+            if clean_name:
+                row.name = clean_name
+            if clean_plat and clean_plat != "unknown":
+                row.platform = clean_plat
+            if clean_batt is not None:
+                row.battery_level = clean_batt
+            if is_charging is not None:
+                row.is_charging = bool(is_charging)
+            if active_app is not None:
+                row.active_app = active_app.strip()[:160]
+            if capabilities:
+                row.capabilities = capabilities.strip()[:240]
+            row.last_seen_at = now
+        else:
+            row = ConnectedDevice(
+                device_id=did,
+                name=clean_name or did,
+                platform=clean_plat,
+                battery_level=clean_batt,
+                is_charging=is_charging,
+                active_app=(active_app or "").strip()[:160],
+                capabilities=(capabilities or "").strip()[:240],
+                last_seen_at=now,
+            )
+            db.add(row)
+        db.commit()
+        db.refresh(row)
+        out = _device_dict(row)
+    event_bus.publish("device.heartbeat", out)
+    return out
+
+
+def list_devices() -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        rows = db.scalars(select(ConnectedDevice).order_by(ConnectedDevice.last_seen_at.desc())).all()
+        return [_device_dict(r) for r in rows]
+
+
+def ping_device(target_device_id: str = "", message: str = "Ping from ShikharOS", source_device_name: str = "") -> Dict[str, Any]:
+    """Ring/notify a registered device (Find My / Continuity ping) via FCM and real-time SSE."""
+    payload = {
+        "action": "ping_device",
+        "target_device_id": target_device_id.strip(),
+        "message": (message or "Ping from ShikharOS").strip()[:200],
+        "source_device_name": (source_device_name or "ShikharOS").strip()[:120],
+    }
+    event_bus.publish("device.ping", payload)
+    push_res = notify_devices_data(payload, target_device_id=target_device_id or None)
+    return {"pinged": True, **payload, "push": push_res}
+
+
+def _infer_clipboard_kind(content: str, explicit_kind: str = "") -> str:
+    k = (explicit_kind or "").strip().lower()
+    if k in ("text", "url", "code"):
+        return k
+    stripped = content.strip()
+    if _URL_RE.match(stripped):
+        return "url"
+    if "\n" in stripped and any(tok in stripped for tok in ("def ", "class ", "import ", "{", "=>", "SELECT ")):
+        return "code"
+    return "text"
+
+
+def push_clipboard(
+    *,
+    content: str,
+    kind: str = "",
+    source_device_id: str = "",
+    source_device_name: str = "",
+    source_platform: str = "",
+    pinned: bool = False,
+) -> Dict[str, Any]:
+    """Push content to Universal Clipboard, deduplicating consecutive identical items."""
+    raw = (content or "").strip()
+    if not raw:
+        raise ValueError("Clipboard content cannot be empty")
+    raw = raw[:20000]
+    chash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    resolved_kind = _infer_clipboard_kind(raw, kind)
+
+    with SessionLocal() as db:
+        latest = db.scalar(select(ClipboardItem).order_by(ClipboardItem.created_at.desc(), ClipboardItem.id.desc()).limit(1))
+        if latest and latest.content_hash == chash:
+            return {"pushed": False, "duplicate": True, "item": _clipboard_dict(latest)}
+
+        row = ClipboardItem(
+            content=raw,
+            kind=resolved_kind,
+            content_hash=chash,
+            source_device_id=(source_device_id or "").strip()[:120],
+            source_device_name=(source_device_name or "Unknown").strip()[:140],
+            source_platform=(source_platform or "").strip().lower()[:32],
+            pinned=bool(pinned),
+        )
+        db.add(row)
+        db.flush()
+
+        # Trim older unpinned history beyond 100 items
+        old_unpinned = db.scalars(
+            select(ClipboardItem)
+            .where(ClipboardItem.pinned.is_(False))
+            .order_by(ClipboardItem.created_at.desc(), ClipboardItem.id.desc())
+            .offset(100)
+        ).all()
+        for old in old_unpinned:
+            db.delete(old)
+
+        db.commit()
+        db.refresh(row)
+        item = _clipboard_dict(row)
+
+    event_bus.publish("clipboard.updated", item)
+    if (source_platform or "").strip().lower() != "android":
+        notify_devices_data(
+            {
+                "action": "clipboard",
+                "clipboard_id": str(item["id"]),
+                "content": item["content"][:400],
+                "kind": item["kind"],
+                "source_device_name": item["source_device_name"],
+            }
+        )
+    return {"pushed": True, "duplicate": False, "item": item}
+
+
+def list_clipboard(limit: int = 25) -> List[Dict[str, Any]]:
+    cap = min(max(limit, 1), 100)
+    with SessionLocal() as db:
+        rows = db.scalars(
+            select(ClipboardItem)
+            .order_by(ClipboardItem.pinned.desc(), ClipboardItem.created_at.desc(), ClipboardItem.id.desc())
+            .limit(cap)
+        ).all()
+        return [_clipboard_dict(r) for r in rows]
+
+
+def latest_clipboard() -> Optional[Dict[str, Any]]:
+    with SessionLocal() as db:
+        row = db.scalar(select(ClipboardItem).order_by(ClipboardItem.created_at.desc(), ClipboardItem.id.desc()).limit(1))
+        return _clipboard_dict(row) if row else None
+
+
+def pin_clipboard(item_id: int, pinned: bool = True) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        row = db.get(ClipboardItem, item_id)
+        if not row:
+            return {"updated": False, "error": "Clipboard item not found"}
+        row.pinned = bool(pinned)
+        db.commit()
+        db.refresh(row)
+        item = _clipboard_dict(row)
+    event_bus.publish("clipboard.pinned", item)
+    return {"updated": True, "item": item}
+
+
+def delete_clipboard(item_id: int) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        row = db.get(ClipboardItem, item_id)
+        if not row:
+            return {"deleted": False, "error": "Clipboard item not found"}
+        db.delete(row)
+        db.commit()
+    event_bus.publish("clipboard.deleted", {"id": item_id})
+    return {"deleted": True, "id": item_id}
+
+
+def create_handoff(
+    *,
+    title: str = "",
+    url: str = "",
+    text: str = "",
+    kind: str = "",
+    source_device_id: str = "",
+    source_device_name: str = "",
+    target_device_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Send a URL, note, or snippet to continue on another device."""
+    clean_url = (url or "").strip()[:2000]
+    clean_text = (text or "").strip()[:10000]
+    clean_title = (title or "").strip()[:240]
+    if not clean_url and not clean_text and not clean_title:
+        raise ValueError("Provide at least a url, title, or text for handoff")
+    if not clean_url and clean_text and _URL_RE.match(clean_text):
+        clean_url = clean_text
+    resolved_kind = (kind or "").strip().lower()[:32] or ("link" if clean_url else "snippet")
+    if not clean_title:
+        clean_title = (clean_url or clean_text.splitlines()[0])[:120]
+
+    target = (target_device_id or "").strip()[:120] or None
+    with SessionLocal() as db:
+        row = HandoffItem(
+            title=clean_title,
+            url=clean_url,
+            text=clean_text,
+            kind=resolved_kind,
+            source_device_id=(source_device_id or "").strip()[:120],
+            source_device_name=(source_device_name or "ShikharOS").strip()[:140],
+            target_device_id=target,
+            status="pending",
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        item = _handoff_dict(row)
+
+    event_bus.publish("handoff.created", item)
+    notify_devices_data(
+        {
+            "action": "handoff",
+            "handoff_id": str(item["id"]),
+            "title": item["title"][:160],
+            "url": item["url"][:350],
+            "text": item["text"][:350],
+            "kind": item["kind"],
+            "source_device_name": item["source_device_name"],
+        },
+        target_device_id=target,
+    )
+    return item
+
+
+def list_handoffs(target_device_id: str = "", include_opened: bool = False, limit: int = 30) -> List[Dict[str, Any]]:
+    cap = min(max(limit, 1), 100)
+    target = (target_device_id or "").strip()
+    with SessionLocal() as db:
+        stmt = select(HandoffItem).order_by(HandoffItem.created_at.desc(), HandoffItem.id.desc())
+        if not include_opened:
+            stmt = stmt.where(HandoffItem.status == "pending")
+        if target:
+            stmt = stmt.where(or_(HandoffItem.target_device_id.is_(None), HandoffItem.target_device_id == "", HandoffItem.target_device_id == target))
+        rows = db.scalars(stmt.limit(cap)).all()
+        return [_handoff_dict(r) for r in rows]
+
+
+def update_handoff_status(handoff_id: int, status: str = "opened") -> Dict[str, Any]:
+    clean = (status or "").strip().lower()
+    if clean not in ("pending", "opened", "dismissed"):
+        return {"updated": False, "error": "status must be pending, opened, or dismissed"}
+    with SessionLocal() as db:
+        row = db.get(HandoffItem, handoff_id)
+        if not row:
+            return {"updated": False, "error": "Handoff item not found"}
+        row.status = clean
+        row.opened_at = datetime.now(timezone.utc) if clean == "opened" else row.opened_at
+        db.commit()
+        db.refresh(row)
+        item = _handoff_dict(row)
+    event_bus.publish("handoff.updated", item)
+    return {"updated": True, "handoff": item}
+
+
+def continuity_state(device_id: str = "", clipboard_limit: int = 20, handoff_limit: int = 20) -> Dict[str, Any]:
+    """Snapshot of all Continuity state: registered devices, latest clipboard + history, and pending handoffs."""
+    clips = list_clipboard(limit=clipboard_limit)
+    return {
+        "seq": event_bus.latest_seq(),
+        "devices": list_devices(),
+        "latest_clipboard": clips[0] if clips else None,
+        "clipboard_history": clips,
+        "handoffs": list_handoffs(target_device_id=device_id, include_opened=False, limit=handoff_limit),
+    }
+
+
 # ---------------- Cross-OS Universal Search & Unified Briefing ----------------
 
 def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
@@ -1101,6 +1443,16 @@ def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
                 or_(WhatsAppMessage.chat_name.ilike(like), WhatsAppMessage.sender.ilike(like), WhatsAppMessage.body.ilike(like))
             ).order_by(WhatsAppMessage.received_at.desc()).limit(cap)
         ).all()
+        clips = db.scalars(
+            select(ClipboardItem).where(
+                or_(ClipboardItem.content.ilike(like), ClipboardItem.source_device_name.ilike(like))
+            ).order_by(ClipboardItem.created_at.desc()).limit(cap)
+        ).all()
+        handoffs = db.scalars(
+            select(HandoffItem).where(
+                or_(HandoffItem.title.ilike(like), HandoffItem.url.ilike(like), HandoffItem.text.ilike(like))
+            ).order_by(HandoffItem.created_at.desc()).limit(cap)
+        ).all()
 
     results = {
         "transactions": [
@@ -1122,6 +1474,8 @@ def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
         "splits": [_split_dict(r) for r in splits],
         "bookmarks": [_bookmark_dict(r) for r in bms],
         "whatsapp": [_wa_dict(r) for r in wa_msgs],
+        "clipboard": [_clipboard_dict(r) for r in clips],
+        "handoffs": [_handoff_dict(r) for r in handoffs],
     }
     non_empty = {k: v for k, v in results.items() if v}
     total = sum(len(v) for v in non_empty.values())
@@ -1139,6 +1493,7 @@ def unified_briefing() -> Dict[str, Any]:
         )
         pinned = db.scalars(select(Note).where(Note.pinned.is_(True)).order_by(Note.updated_at.desc()).limit(5)).all()
 
+    devices = list_devices()
     return {
         "generated_at": now.isoformat(),
         "month_to_date_spending": str(month_spend or 0),
@@ -1153,4 +1508,7 @@ def unified_briefing() -> Dict[str, Any]:
         "whatsapp_action_items": whatsapp_action_items(days=2)[:8],
         "pinned_notes": [{"id": n.id, "title": n.title} for n in pinned],
         "habits": compute_habit_streaks(),
+        "devices_online": [d for d in devices if d["status"] == "online"],
+        "latest_clipboard": latest_clipboard(),
+        "pending_handoffs": list_handoffs(limit=5),
     }

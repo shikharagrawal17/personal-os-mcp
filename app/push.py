@@ -32,12 +32,7 @@ def _load_service_account_info() -> Optional[Dict[str, Any]]:
         return None
 
 
-def notify_devices_sync_reminders(
-    reminder_id: Optional[int] = None,
-    title: str = "",
-    due_at: str = "",
-    notes: str = "",
-) -> Dict[str, Any]:
+def notify_devices_data(data: Dict[str, Any], target_device_id: Optional[str] = None) -> Dict[str, Any]:
     if service_account is None or GoogleAuthRequest is None:
         return {"sent": 0, "reason": "google_auth_unavailable"}
     info = _load_service_account_info()
@@ -48,8 +43,13 @@ def notify_devices_sync_reminders(
     if not project_id:
         return {"sent": 0, "reason": "missing_project_id"}
 
+    str_data = {str(k): str(v)[:500] for k, v in data.items() if v is not None}
+
     with SessionLocal() as db:
-        tokens = db.scalars(select(DevicePushToken)).all()
+        stmt = select(DevicePushToken)
+        if target_device_id and target_device_id.strip():
+            stmt = stmt.where(DevicePushToken.device_id == target_device_id.strip())
+        tokens = db.scalars(stmt).all()
         if not tokens:
             return {"sent": 0, "reason": "no_registered_devices"}
 
@@ -68,13 +68,7 @@ def notify_devices_sync_reminders(
                 "message": {
                     "token": row.fcm_token,
                     "android": {"priority": "HIGH"},
-                    "data": {
-                        "action": "sync_reminders",
-                        "reminder_id": str(reminder_id or ""),
-                        "title": title[:200],
-                        "due_at": due_at,
-                        "notes": notes[:500],
-                    },
+                    "data": str_data,
                 }
             }
             try:
@@ -91,3 +85,20 @@ def notify_devices_sync_reminders(
                 logger.warning("FCM HTTP error: %s", exc)
         db.commit()
         return {"sent": sent, "failed": failed}
+
+
+def notify_devices_sync_reminders(
+    reminder_id: Optional[int] = None,
+    title: str = "",
+    due_at: str = "",
+    notes: str = "",
+) -> Dict[str, Any]:
+    return notify_devices_data(
+        {
+            "action": "sync_reminders",
+            "reminder_id": str(reminder_id or ""),
+            "title": title[:200],
+            "due_at": due_at,
+            "notes": notes[:500],
+        }
+    )
