@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -22,6 +23,7 @@ object UiTheme {
     val cOrange = Color.parseColor("#FF5900")
     val cIce = Color.parseColor("#CADCFC")
     val cPeriwinkle = Color.parseColor("#D5E3FC")
+    val cBorder = Color.parseColor("#DCD9D2")
     val cGood = Color.parseColor("#0F766E")
     val cWarn = Color.parseColor("#D97706")
 
@@ -41,8 +43,9 @@ object UiTheme {
             textSize = 10.5f
             maxLines = 1
             isSingleLine = true
+            gravity = Gravity.CENTER
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6))
+            setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8))
         }
     }
 
@@ -76,9 +79,12 @@ object UiTheme {
             text = label
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textSize = 12f
+            isSingleLine = true
+            maxLines = 1
+            gravity = Gravity.CENTER
             setTextColor(textColor)
             background = roundedBox(ctx, bgColor, 99)
-            setPadding(dp(ctx, 12), dp(ctx, 7), dp(ctx, 12), dp(ctx, 7))
+            setPadding(dp(ctx, 13), dp(ctx, 7), dp(ctx, 13), dp(ctx, 7))
             setOnClickListener { onClick() }
         }
     }
@@ -86,20 +92,21 @@ object UiTheme {
     fun cardContainer(ctx: Context, bgColor: Int = cStone, radiusDp: Int = 18): LinearLayout {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBox(ctx, bgColor, radiusDp)
-            setPadding(dp(ctx, 18), dp(ctx, 18), dp(ctx, 18), dp(ctx, 18))
+            val stroke = if (bgColor == cDarkCard) null else cBorder
+            background = roundedBox(ctx, bgColor, radiusDp, strokeColor = stroke)
+            setPadding(dp(ctx, 16), dp(ctx, 16), dp(ctx, 16), dp(ctx, 16))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(ctx, 14) }
+            ).apply { topMargin = dp(ctx, 12) }
         }
     }
 
     fun itemRow(ctx: Context): LinearLayout {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBox(ctx, cCanvas, 12)
-            setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12))
+            background = roundedBox(ctx, cCanvas, 12, strokeColor = cBorder)
+            setPadding(dp(ctx, 13), dp(ctx, 11), dp(ctx, 13), dp(ctx, 11))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -128,7 +135,7 @@ object UiTheme {
             textSize = 14f
             setTextColor(cCharcoal)
             setHintTextColor(cMuted)
-            background = roundedBox(ctx, cCanvas, 10)
+            background = roundedBox(ctx, cCanvas, 10, strokeColor = cBorder)
             setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

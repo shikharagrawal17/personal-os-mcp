@@ -95,8 +95,8 @@ class MainActivity : Activity() {
         activeTab = tab
         for ((key, btn) in tabButtons) {
             val selected = key == tab
-            btn.background = UiTheme.roundedBox(this, if (selected) UiTheme.cCharcoal else UiTheme.cStone, 8)
-            btn.setTextColor(if (selected) UiTheme.cCanvas else UiTheme.cCharcoal)
+            btn.background = UiTheme.roundedBox(this, if (selected) UiTheme.cCharcoal else android.graphics.Color.TRANSPARENT, 9)
+            btn.setTextColor(if (selected) UiTheme.cCanvas else UiTheme.cMuted)
         }
         renderDashboardCards()
     }
@@ -107,11 +107,11 @@ class MainActivity : Activity() {
 
         notifPill.text = if (notifOk) "● Listener: ON" else "● Listener: OFF"
         notifPill.setTextColor(if (notifOk) UiTheme.cGood else UiTheme.cOrange)
-        notifPill.background = UiTheme.roundedBox(this, UiTheme.cPeriwinkle, 99)
+        notifPill.background = UiTheme.roundedBox(this, UiTheme.cPeriwinkle, 12, strokeColor = UiTheme.cBorder)
 
         battPill.text = if (battOk) "● Battery: UNRESTRICTED" else "● Battery: OPTIMIZED"
         battPill.setTextColor(if (battOk) UiTheme.cNavy else UiTheme.cOrange)
-        battPill.background = UiTheme.roundedBox(this, UiTheme.cPeriwinkle, 99)
+        battPill.background = UiTheme.roundedBox(this, UiTheme.cPeriwinkle, 12, strokeColor = UiTheme.cBorder)
 
         val fcmReady = Config.fcmToken(this).isNotBlank()
         val alertsOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -119,7 +119,7 @@ class MainActivity : Activity() {
         } else true
         fcmPill.text = if (fcmReady && alertsOk) "● Push + Alerts: READY" else if (!alertsOk) "● Alerts: ALLOW" else "● Push: SYNCING"
         fcmPill.setTextColor(if (fcmReady && alertsOk) UiTheme.cGood else UiTheme.cOrange)
-        fcmPill.background = UiTheme.roundedBox(this, UiTheme.cPeriwinkle, 99)
+        fcmPill.background = UiTheme.roundedBox(this, UiTheme.cPeriwinkle, 12, strokeColor = UiTheme.cBorder)
 
         lastSyncView.text = Config.lastStatus(this)
         reminderSummaryView.text = Config.reminderSummary(this)
@@ -294,41 +294,49 @@ class MainActivity : Activity() {
 
         if (activeTab == "overview" && briefing != null) {
             dashboardCardsBox.addView(buildBriefingCard(briefing))
+            dashboardCardsBox.addView(buildQuickCaptureCard())
         }
         if (activeTab == "overview" || activeTab == "tasks") {
-            dashboardCardsBox.addView(buildTasksCard(tasks, limit = if (activeTab == "overview") 5 else 30))
+            dashboardCardsBox.addView(buildTasksCard(tasks, limit = if (activeTab == "overview") 4 else 30))
             dashboardCardsBox.addView(buildRemindersCard(rems))
         }
         if (activeTab == "overview" || activeTab == "money") {
-            dashboardCardsBox.addView(buildSplitsCard(splitSummary, splits, limit = if (activeTab == "overview") 4 else 25))
-            dashboardCardsBox.addView(buildSubscriptionsCard(subs, limit = if (activeTab == "overview") 4 else 25))
+            dashboardCardsBox.addView(buildSplitsCard(splitSummary, splits, limit = if (activeTab == "overview") 3 else 25))
+            if (activeTab == "money") {
+                dashboardCardsBox.addView(buildSubscriptionsCard(subs, limit = 25))
+            }
             dashboardCardsBox.addView(buildBudgetsCard(budgets, full = activeTab == "money"))
-            dashboardCardsBox.addView(buildTransactionsCard(txs, limit = if (activeTab == "overview") 5 else 25))
+            if (activeTab == "money") {
+                dashboardCardsBox.addView(buildTransactionsCard(txs, limit = 25))
+            }
         }
-        if (activeTab == "overview" || activeTab == "brain") {
-            dashboardCardsBox.addView(buildBookmarksCard(bookmarks, limit = if (activeTab == "overview") 4 else 25))
-            dashboardCardsBox.addView(buildDocsCard(docs, limit = if (activeTab == "overview") 4 else 25))
-            dashboardCardsBox.addView(buildNotesCard(notes, limit = if (activeTab == "overview") 4 else 25))
+        if (activeTab == "brain") {
+            dashboardCardsBox.addView(buildBookmarksCard(bookmarks, limit = 25))
+            dashboardCardsBox.addView(buildDocsCard(docs, limit = 25))
+            dashboardCardsBox.addView(buildNotesCard(notes, limit = 25))
         }
-        if (activeTab == "overview" || activeTab == "health") {
-            dashboardCardsBox.addView(buildHealthCard(healthSummary, healthLogs, limit = if (activeTab == "overview") 4 else 25))
+        if (activeTab == "health") {
+            dashboardCardsBox.addView(buildHealthCard(healthSummary, healthLogs, limit = 25))
             dashboardCardsBox.addView(buildHabitsCard(habits))
         }
         if (activeTab == "overview" || activeTab == "career") {
-            dashboardCardsBox.addView(buildWhatsAppCard(waMsgs, limit = if (activeTab == "overview") 4 else 25))
-            dashboardCardsBox.addView(buildJobsCard(jobs, limit = if (activeTab == "overview") 4 else 25))
-            dashboardCardsBox.addView(buildContactsCard(contacts, limit = if (activeTab == "overview") 4 else 25))
+            dashboardCardsBox.addView(buildWhatsAppCard(waMsgs, limit = if (activeTab == "overview") 3 else 25))
+            if (activeTab == "career") {
+                dashboardCardsBox.addView(buildJobsCard(jobs, limit = 25))
+                dashboardCardsBox.addView(buildContactsCard(contacts, limit = 25))
+            }
         }
         if (activeTab == "overview") {
+            dashboardCardsBox.addView(buildHabitsCard(habits))
             val dark = UiTheme.cardContainer(this, UiTheme.cDarkCard, 20)
             dark.addView(TextView(this).apply {
-                text = "Connected to Gemini · 36 Tools"
+                text = "Connected to Gemini · 39 Tools"
                 typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-                textSize = 24f
+                textSize = 22f
                 setTextColor(UiTheme.cIce)
             })
             dark.addView(TextView(this).apply {
-                text = "SMS expenses, FCM alarms, Share Sheet links, tasks, splits, health, jobs & CRM synced live."
+                text = "SMS expenses, WhatsApp chats, FCM alarms, Share Sheet links, tasks, splits, health, jobs & CRM synced live."
                 textSize = 13.5f
                 setTextColor(UiTheme.cStone)
                 setPadding(0, UiTheme.dp(this@MainActivity, 6), 0, UiTheme.dp(this@MainActivity, 6))
@@ -340,6 +348,52 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun buildQuickCaptureCard(): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        card.addView(TextView(this).apply {
+            text = "QUICK CAPTURE"
+            typeface = Typeface.MONOSPACE
+            textSize = 10.5f
+            setTextColor(UiTheme.cMuted)
+            letterSpacing = 0.14f
+        })
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = UiTheme.dp(this@MainActivity, 10)
+            }
+        }
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = UiTheme.dp(this@MainActivity, 8)
+            }
+        }
+        fun actionTile(label: String, bg: Int, fg: Int, rightGap: Boolean, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 13f
+                gravity = Gravity.CENTER
+                isSingleLine = true
+                setTextColor(fg)
+                background = UiTheme.roundedBox(this@MainActivity, bg, 12, strokeColor = UiTheme.cBorder)
+                setPadding(UiTheme.dp(this@MainActivity, 10), UiTheme.dp(this@MainActivity, 12), UiTheme.dp(this@MainActivity, 10), UiTheme.dp(this@MainActivity, 12))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (rightGap) rightMargin = UiTheme.dp(this@MainActivity, 8)
+                }
+                setOnClickListener { onClick() }
+            }
+        }
+        row1.addView(actionTile("+ Expense", UiTheme.cOrange, UiTheme.cCanvas, true) { showExpenseDialog() })
+        row1.addView(actionTile("+ Task", UiTheme.cCharcoal, UiTheme.cCanvas, false) { showTaskDialog() })
+        row2.addView(actionTile("+ Reminder", UiTheme.cNavy, UiTheme.cCanvas, true) { showReminderDialog() })
+        row2.addView(actionTile("+ Note", UiTheme.cCanvas, UiTheme.cCharcoal, false) { showNoteDialog() })
+        card.addView(row1)
+        card.addView(row2)
+        return card
+    }
+
     private fun buildSectionHeader(card: LinearLayout, title: String, subtitle: String, actionLabel: String, onAction: () -> Unit) {
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -347,7 +401,9 @@ class MainActivity : Activity() {
         }
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = UiTheme.dp(this@MainActivity, 10)
+            }
         }
         left.addView(TextView(this).apply {
             text = title
@@ -1427,20 +1483,23 @@ class MainActivity : Activity() {
 
         val wordmarkBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = UiTheme.dp(this@MainActivity, 8)
+            }
         }
         wordmarkBox.addView(TextView(this).apply {
-            text = "Personal"
-            typeface = Typeface.SERIF
-            textSize = 18f
+            text = "PersonalOS"
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            textSize = 17f
+            isSingleLine = true
             setTextColor(UiTheme.cOrange)
         })
         wordmarkBox.addView(TextView(this).apply {
-            text = "   OS"
-            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-            textSize = 18f
-            setTextColor(UiTheme.cOrange)
-            setPadding(0, -UiTheme.dp(this@MainActivity, 5), 0, 0)
+            text = "39 MCP Tools"
+            typeface = Typeface.MONOSPACE
+            textSize = 10f
+            isSingleLine = true
+            setTextColor(UiTheme.cMuted)
         })
         topBar.addView(wordmarkBox)
 
@@ -1458,34 +1517,56 @@ class MainActivity : Activity() {
                 rightMargin = UiTheme.dp(this@MainActivity, 6)
             }
         }
-        val searchBtn = UiTheme.compactPill(this, "⌕", UiTheme.cStone, UiTheme.cCharcoal) {
-            showSearchDialog()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                rightMargin = UiTheme.dp(this@MainActivity, 6)
-            }
-        }
         val refreshBtn = UiTheme.compactPill(this, "↻", UiTheme.cPeriwinkle, UiTheme.cNavy) {
             if (activePage == "home") loadDashboard() else refreshSettingsLabels()
         }
         topBar.addView(navHomeBtn)
         topBar.addView(navSettingsBtn)
-        topBar.addView(searchBtn)
         topBar.addView(refreshBtn)
         root.addView(topBar)
 
         // ==================== HOME VIEW (DEFAULT) ====================
         homeView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         homeView.addView(TextView(this).apply {
-            text = "Money, tasks, second brain, health, career & CRM."
+            text = "Money, tasks, second brain, health, WhatsApp & CRM."
             typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-            textSize = 24f
+            textSize = 22f
             setTextColor(UiTheme.cNavy)
-            setPadding(0, UiTheme.dp(this@MainActivity, 14), 0, UiTheme.dp(this@MainActivity, 8))
+            setPadding(0, UiTheme.dp(this@MainActivity, 14), 0, UiTheme.dp(this@MainActivity, 10))
         })
 
-        // Horizontal Section Tabs (mirrors Web UI)
-        val tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        // Full-width Search Trigger Bar
+        val searchLaunchBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = UiTheme.roundedBox(this@MainActivity, UiTheme.cStone, 14, strokeColor = UiTheme.cBorder)
+            setPadding(UiTheme.dp(this@MainActivity, 14), UiTheme.dp(this@MainActivity, 10), UiTheme.dp(this@MainActivity, 10), UiTheme.dp(this@MainActivity, 10))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = UiTheme.dp(this@MainActivity, 10)
+            }
+            setOnClickListener { showSearchDialog() }
+        }
+        searchLaunchBar.addView(TextView(this).apply {
+            text = "Search everything (tx, tasks, WA, jobs, notes...)"
+            textSize = 13f
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(UiTheme.cMuted)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = UiTheme.dp(this@MainActivity, 8)
+            }
+        })
+        searchLaunchBar.addView(UiTheme.compactPill(this, "Search", UiTheme.cCharcoal, UiTheme.cCanvas) {
+            showSearchDialog()
+        })
+        homeView.addView(searchLaunchBar)
+
+        // Horizontal Section Tabs inside segmented rail
+        val tabScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            background = UiTheme.roundedBox(this@MainActivity, UiTheme.cStone, 12, strokeColor = UiTheme.cBorder)
+            setPadding(UiTheme.dp(this@MainActivity, 4), UiTheme.dp(this@MainActivity, 4), UiTheme.dp(this@MainActivity, 4), UiTheme.dp(this@MainActivity, 4))
+        }
         val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val tabs = listOf(
             "overview" to "Overview",
@@ -1493,19 +1574,21 @@ class MainActivity : Activity() {
             "money" to "Money & Splits",
             "brain" to "Brain & Vault",
             "health" to "Health & Habits",
-            "career" to "Career & CRM"
+            "career" to "Career, WA & CRM"
         )
         for ((key, label) in tabs) {
             val isSel = key == "overview"
             val btn = TextView(this).apply {
                 text = label
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                textSize = 13f
-                setTextColor(if (isSel) UiTheme.cCanvas else UiTheme.cCharcoal)
-                background = UiTheme.roundedBox(this@MainActivity, if (isSel) UiTheme.cCharcoal else UiTheme.cStone, 8)
+                textSize = 12.5f
+                isSingleLine = true
+                gravity = Gravity.CENTER
+                setTextColor(if (isSel) UiTheme.cCanvas else UiTheme.cMuted)
+                background = UiTheme.roundedBox(this@MainActivity, if (isSel) UiTheme.cCharcoal else android.graphics.Color.TRANSPARENT, 9)
                 setPadding(UiTheme.dp(this@MainActivity, 12), UiTheme.dp(this@MainActivity, 8), UiTheme.dp(this@MainActivity, 12), UiTheme.dp(this@MainActivity, 8))
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    rightMargin = UiTheme.dp(this@MainActivity, 8)
+                    rightMargin = UiTheme.dp(this@MainActivity, 4)
                 }
                 setOnClickListener { selectHomeTab(key) }
             }
@@ -1555,11 +1638,13 @@ class MainActivity : Activity() {
 
         val pillsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         notifPill = UiTheme.statusPill(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 rightMargin = UiTheme.dp(this@MainActivity, 8)
             }
         }
-        battPill = UiTheme.statusPill(this)
+        battPill = UiTheme.statusPill(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
         pillsRow.addView(notifPill)
         pillsRow.addView(battPill)
         settingsView.addView(pillsRow)
@@ -1570,7 +1655,9 @@ class MainActivity : Activity() {
                 topMargin = UiTheme.dp(this@MainActivity, 8)
             }
         }
-        fcmPill = UiTheme.statusPill(this)
+        fcmPill = UiTheme.statusPill(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
         pillsRow2.addView(fcmPill)
         settingsView.addView(pillsRow2)
 
@@ -1775,7 +1862,9 @@ class MainActivity : Activity() {
             }
             val textCol = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = UiTheme.dp(this@MainActivity, 12)
+                }
             }
             textCol.addView(TextView(this).apply {
                 text = label

@@ -140,7 +140,7 @@ def _render_consent_page(
   <div class="card">
     <div class="mark">Personal<span>OS</span></div>
     <h1>Connect {html.escape(client_name)}</h1>
-    <p>Authorize access to your <strong>PersonalOS</strong> MCP connector (expenses, budgets, reminders, notes, and habits).</p>
+    <p>Authorize access to your <strong>PersonalOS</strong> MCP connector (39 unified tools across Money, Tasks, Brain, Career, CRM, WhatsApp &amp; Health).</p>
     <div class="scope">scope: {html.escape(scope)}</div>
     {err_html}
     <form method="post" action="/oauth/authorize">
