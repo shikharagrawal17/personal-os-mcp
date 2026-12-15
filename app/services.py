@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from sqlalchemy import func, or_, select
 from .categorizer import infer_category
-from .config import local_today, month_bounds_utc, settings
+from .config import LOCAL_TZ, local_today, month_bounds_utc, settings
 from .push import notify_devices_sync_reminders
 from .db import SessionLocal
 from .models import (
@@ -244,7 +244,9 @@ def complete_reminder(reminder_id: int) -> Optional[Dict[str, Any]]:
         row.completed = True
         next_id = None
         if row.recurrence:
-            nxt = Reminder(title=row.title, due_at=advance(row.due_at, row.recurrence), notes=row.notes, recurrence=row.recurrence)
+            due = row.due_at if row.due_at.tzinfo else row.due_at.replace(tzinfo=timezone.utc)
+            next_due = advance(due.astimezone(LOCAL_TZ), row.recurrence).astimezone(timezone.utc)
+            nxt = Reminder(title=row.title, due_at=next_due, notes=row.notes, recurrence=row.recurrence)
             db.add(nxt)
             db.flush()
             next_id = nxt.id

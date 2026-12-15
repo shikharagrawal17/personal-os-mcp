@@ -1,8 +1,9 @@
 from datetime import date, datetime, timezone
 
-from app.config import Settings, month_bounds_utc
+from app.config import LOCAL_TZ, Settings, month_bounds_utc
 from app.parser import parse_notification
-from app.services import advance
+from app.db import init_db
+from app.services import advance, complete_reminder, create_reminder, list_reminders
 
 
 def test_monthly_advance_keeps_day_of_month():
@@ -42,3 +43,11 @@ def test_insecure_defaults_detected():
         mcp_bearer_token="c" * 32, oauth_admin_passcode="d" * 16,
     )
     assert strong.insecure_defaults() == []
+
+
+def test_monthly_reminder_advances_in_local_calendar():
+    init_db()
+    r = create_reminder(title="Rent", due_at="2027-03-31T00:30:00+05:30", recurrence="monthly")
+    nxt = complete_reminder(r["id"])["next_reminder_id"]
+    due = next(x["due_at"] for x in list_reminders() if x["id"] == nxt)
+    assert datetime.fromisoformat(due).replace(tzinfo=timezone.utc).astimezone(LOCAL_TZ).date() == date(2027, 4, 30)
