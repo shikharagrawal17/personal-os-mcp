@@ -54,7 +54,8 @@ def test_insecure_defaults_detected():
 
 def test_monthly_reminder_advances_in_local_calendar():
     init_db()
-    r = create_reminder(title="Rent", due_at="2027-03-31T00:30:00+05:30", recurrence="monthly")
-    nxt = complete_reminder(r["id"])["next_reminder_id"]
-    due = next(x["due_at"] for x in list_reminders() if x["id"] == nxt)
-    assert datetime.fromisoformat(due).replace(tzinfo=timezone.utc).astimezone(LOCAL_TZ).date() == date(2027, 4, 30)
+    for due_at, expected in (("2027-03-31T00:30:00+05:30", date(2027, 4, 30)), ("2027-03-30T23:30:00+05:30", date(2027, 4, 30))):
+        r = create_reminder(title="Rent", due_at=due_at, recurrence="monthly")
+        nxt = complete_reminder(r["id"])["next_reminder_id"]
+        due = next(x["due_at"] for x in list_reminders() if x["id"] == nxt)
+        assert datetime.fromisoformat(due).replace(tzinfo=timezone.utc).astimezone(LOCAL_TZ).date() == expected

@@ -206,8 +206,7 @@ def create_reminder(*, title: str, due_at: Any, notes: Optional[str] = None, rec
     when = due_at if isinstance(due_at, datetime) else _parse_dt(due_at)
     if when is None:
         raise ValueError("due_at is required (ISO-8601)")
-    if when.tzinfo is None:
-        when = when.replace(tzinfo=timezone.utc)
+    when = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
     rec = (recurrence or "").strip().lower()
     with SessionLocal() as db:
         row = Reminder(
