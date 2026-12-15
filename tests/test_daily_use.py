@@ -62,4 +62,5 @@ def test_monthly_reminder_advances_in_local_calendar():
         r = create_reminder(title="Rent", due_at=due_at, recurrence="monthly")
         nxt = complete_reminder(r["id"])["next_reminder_id"]
         due = next(x["due_at"] for x in list_reminders() if x["id"] == nxt)
-        assert datetime.fromisoformat(due).replace(tzinfo=timezone.utc).astimezone(LOCAL_TZ).date() == expected
+        assert due.endswith("+00:00")
+        assert datetime.fromisoformat(due).astimezone(LOCAL_TZ).date() == expected

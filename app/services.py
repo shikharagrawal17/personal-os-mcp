@@ -65,6 +65,13 @@ def advance(value, cadence: str):
 
 # ---------------- Transactions & Budgets ----------------
 
+def _iso_utc(value: Optional[datetime]) -> Optional[str]:
+    """SQLite drops tzinfo; stored datetimes are UTC, so always emit an explicit offset for clients."""
+    if value is None:
+        return None
+    return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
+
+
 def _tx_dict(r: Transaction) -> Dict[str, Any]:
     return {
         "id": r.id,
@@ -75,7 +82,7 @@ def _tx_dict(r: Transaction) -> Dict[str, Any]:
         "category": r.category,
         "source": r.source,
         "is_recurring": r.is_recurring,
-        "occurred_at": r.occurred_at.isoformat() if r.occurred_at else None,
+        "occurred_at": _iso_utc(r.occurred_at),
     }
 
 
@@ -195,7 +202,7 @@ def _reminder_dict(r: Reminder) -> Dict[str, Any]:
     return {
         "id": r.id,
         "title": r.title,
-        "due_at": r.due_at.isoformat(),
+        "due_at": _iso_utc(r.due_at),
         "notes": r.notes,
         "recurrence": r.recurrence,
         "completed": r.completed,
