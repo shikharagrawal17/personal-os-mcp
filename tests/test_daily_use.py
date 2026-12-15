@@ -40,6 +40,10 @@ def test_sent_by_you_is_debit_and_wrapped_sent_you_is_credit():
     assert p and p["direction"] == "debit"
     p = parse_notification("SBI", "Ramesh sent\nyou Rs.300.00 via UPI Ref 987654321")
     assert p and p["direction"] == "credit"
+    p = parse_notification("SBI", "Rs.300.00 sent\nby  you to Ramesh. A/c XX12 debited. Ref 987654321")
+    assert p and p["direction"] == "debit"
+    p = parse_notification("SBI", "Rs.300.00 sent by: Ramesh. Credited to A/c XX12. Ref 987654321")
+    assert p and p["direction"] == "credit"
 
 
 def test_insecure_defaults_detected():
