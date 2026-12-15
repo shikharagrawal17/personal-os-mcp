@@ -827,9 +827,8 @@ def whatsapp_to_task(message_id: int, priority: str = "P2", due_at: Optional[str
         first_line = (row.body.splitlines() or [""])[0]
         title = f"{who}: {first_line}"[:240]
         notes = f"From WhatsApp {row.chat_name} at {_iso_utc(row.received_at)}\n\n{row.body}"
-        row.read = True
-        db.commit()
     task = create_task(title=title, project="WhatsApp", priority=priority, due_at=due_at, notes=notes)
+    mark_whatsapp_read(message_id=message_id)
     return {"created": True, "task": task}
 
 
