@@ -826,7 +826,7 @@ def whatsapp_to_task(message_id: int, priority: str = "P2", due_at: Optional[str
         who = row.sender if not row.is_group or row.sender == row.chat_name else f"{row.sender} ({row.chat_name})"
         first_line = (row.body.splitlines() or [""])[0]
         title = f"{who}: {first_line}"[:240]
-        notes = f"From WhatsApp {row.chat_name} at {_iso_utc(row.received_at)}\n\n{row.body}"
+        notes = f"From WhatsApp {row.chat_name} at {_iso_utc(row.received_at)} (message #{row.id})\n\n{row.body}"
     with SessionLocal() as db:
         existing = db.scalar(select(Task).where(Task.project == "WhatsApp", Task.notes == notes.strip()).limit(1))
         if existing:
