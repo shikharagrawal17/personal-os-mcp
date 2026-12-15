@@ -1006,14 +1006,15 @@ def mark_whatsapp_read(message_id: Optional[int] = None, chat: Optional[str] = N
 
 
 def _parse_wa_export_dt(date_s: str, time_s: str) -> datetime:
+    """Naive local wall-clock time as written in the export."""
     clean_t = time_s.strip().upper().replace("\u202f", " ")
     for dfmt in ("%d/%m/%y", "%d/%m/%Y", "%m/%d/%y", "%m/%d/%Y"):
         for tfmt in ("%I:%M %p", "%I:%M:%S %p", "%H:%M", "%H:%M:%S"):
             try:
-                return datetime.strptime(f"{date_s.strip()} {clean_t}", f"{dfmt} {tfmt}").replace(tzinfo=LOCAL_TZ).astimezone(timezone.utc)
+                return datetime.strptime(f"{date_s.strip()} {clean_t}", f"{dfmt} {tfmt}")
             except ValueError:
                 continue
-    return datetime.now(timezone.utc)
+    return datetime.now(LOCAL_TZ).replace(tzinfo=None)
 
 
 def import_whatsapp_export(chat_name: str, export_text: str) -> Dict[str, Any]:
@@ -1036,8 +1037,9 @@ def import_whatsapp_export(chat_name: str, export_text: str) -> Dict[str, Any]:
     is_group = len({m["sender"].lower() for m in parsed_msgs}) > 2
     with SessionLocal() as db:
         for idx, item in enumerate(parsed_msgs[:500]):
+            # Event IDs keep the original naive-as-UTC timestamp so re-imports of older exports still dedupe.
             eid = "wa-export:" + hashlib.sha256(
-                f"{clean_chat}|{item['dt'].isoformat()}|{item['sender']}|{item['body']}|{idx}".encode("utf-8")
+                f"{clean_chat}|{item['dt'].replace(tzinfo=timezone.utc).isoformat()}|{item['sender']}|{item['body']}|{idx}".encode("utf-8")
             ).hexdigest()[:40]
             if db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.event_id == eid)):
                 skipped += 1
@@ -1051,7 +1053,7 @@ def import_whatsapp_export(chat_name: str, export_text: str) -> Dict[str, Any]:
                     is_group=is_group,
                     body=item["body"][:4000],
                     read=True,
-                    received_at=item["dt"],
+                    received_at=item["dt"].replace(tzinfo=LOCAL_TZ).astimezone(timezone.utc),
                 )
             )
             inserted += 1
