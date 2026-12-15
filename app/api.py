@@ -118,51 +118,19 @@ class BookmarkIn(BaseModel):
     summary: str = ""
 
 
-class HealthLogIn(BaseModel):
-    metric: str
-    value: float
-    unit: str = ""
-    notes: str = ""
-    log_date: Optional[str] = None
-
-
-class JobIn(BaseModel):
-    company: str
-    role: str
-    location: str = ""
-    status: str = "applied"
-    url: str = ""
-    fit_score: int = 0
-    follow_up_date: Optional[str] = None
-    notes: str = ""
-
-
-class JobStatusIn(BaseModel):
-    status: str
-    notes: str = ""
-
-
-class DocVaultIn(BaseModel):
-    title: str
-    doc_type: str = "other"
-    expiry_date: Optional[str] = None
-    reminder_days_before: int = 30
-    notes: str = ""
-
-
-class ContactIn(BaseModel):
-    name: str
-    relationship: str = "peer"
-    company: str = ""
-    contact_info: str = ""
-    last_contacted: Optional[str] = None
-    cadence_days: int = 45
-    notes: str = ""
-
-
 class WhatsAppReadIn(BaseModel):
     message_id: Optional[int] = None
     chat: Optional[str] = None
+
+
+class WhatsAppMuteIn(BaseModel):
+    chat: str
+    muted: bool = True
+
+
+class WhatsAppToTaskIn(BaseModel):
+    priority: str = "P2"
+    due_at: Optional[str] = None
 
 
 class WhatsAppImportIn(BaseModel):
@@ -373,59 +341,6 @@ def read_bookmark_api(bookmark_id: int):
     return res
 
 
-@router.get("/v1/health/logs", dependencies=API)
-def get_health_api(days: int = 14):
-    return services.health_summary(days=days)
-
-
-@router.post("/v1/health/logs", dependencies=API)
-@router.post("/v1/device/health/logs", dependencies=DEVICE)
-def log_health_api(p: HealthLogIn):
-    return services.log_health(**p.model_dump())
-
-
-@router.get("/v1/jobs", dependencies=API)
-def get_jobs_api(status: str = "all"):
-    return services.list_job_applications(status=status)
-
-
-@router.post("/v1/jobs", dependencies=API)
-@router.post("/v1/device/jobs", dependencies=DEVICE)
-def add_job_api(p: JobIn):
-    return services.log_job_application(**p.model_dump())
-
-
-@router.patch("/v1/jobs/{job_id}/status", dependencies=API)
-@router.patch("/v1/device/jobs/{job_id}/status", dependencies=DEVICE)
-def update_job_api(job_id: int, p: JobStatusIn):
-    res = services.update_job_status(job_id, p.status, p.notes)
-    if not res.get("updated"):
-        raise HTTPException(404 if "not found" in res.get("error", "").lower() else 400, res.get("error"))
-    return res
-
-
-@router.get("/v1/docs-vault", dependencies=API)
-def get_docs_api(within_days: Optional[int] = None):
-    return services.list_doc_expiries(within_days=within_days)
-
-
-@router.post("/v1/docs-vault", dependencies=API)
-@router.post("/v1/device/docs-vault", dependencies=DEVICE)
-def add_doc_api(p: DocVaultIn):
-    return services.add_doc_expiry(**p.model_dump())
-
-
-@router.get("/v1/contacts", dependencies=API)
-def get_contacts_api(only_overdue: bool = False):
-    return services.list_contacts(only_overdue=only_overdue)
-
-
-@router.post("/v1/contacts", dependencies=API)
-@router.post("/v1/device/contacts", dependencies=DEVICE)
-def upsert_contact_api(p: ContactIn):
-    return services.upsert_contact(**p.model_dump())
-
-
 @router.get("/v1/whatsapp", dependencies=API)
 @router.get("/v1/device/whatsapp", dependencies=DEVICE)
 def get_whatsapp_api(limit: int = 30, chat: str = "", unread_only: bool = False, q: str = ""):
@@ -438,6 +353,31 @@ def get_whatsapp_api(limit: int = 30, chat: str = "", unread_only: bool = False,
 @router.patch("/v1/device/whatsapp/read", dependencies=DEVICE)
 def mark_whatsapp_read_api(p: WhatsAppReadIn):
     return services.mark_whatsapp_read(message_id=p.message_id, chat=p.chat)
+
+
+@router.get("/v1/whatsapp/inbox", dependencies=API)
+@router.get("/v1/device/whatsapp/inbox", dependencies=DEVICE)
+def whatsapp_inbox_api():
+    return {"chats": services.whatsapp_inbox(), "action_items": services.whatsapp_action_items(), "muted": services.muted_whatsapp_chats()}
+
+
+@router.post("/v1/whatsapp/mute", dependencies=API)
+@router.post("/v1/device/whatsapp/mute", dependencies=DEVICE)
+def mute_whatsapp_api(p: WhatsAppMuteIn):
+    res = services.set_whatsapp_chat_muted(p.chat, p.muted)
+    if not res.get("updated"):
+        raise HTTPException(400, res.get("error"))
+    return res
+
+
+@router.post("/v1/whatsapp/{message_id}/to-task", dependencies=API)
+@router.post("/v1/device/whatsapp/{message_id}/to-task", dependencies=DEVICE)
+def whatsapp_to_task_api(message_id: int, p: Optional[WhatsAppToTaskIn] = None):
+    p = p or WhatsAppToTaskIn()
+    res = services.whatsapp_to_task(message_id, priority=p.priority, due_at=p.due_at)
+    if not res.get("created"):
+        raise HTTPException(404, res.get("error"))
+    return res
 
 
 @router.post("/v1/whatsapp/import", dependencies=API)
@@ -497,7 +437,6 @@ def test_push():
 
 @router.get("/v1/device/dashboard", dependencies=DEVICE)
 def device_dashboard(limit: int = 25):
-    health = services.health_summary(days=14)
     return {
         "transactions": services.list_transactions(limit=limit),
         "budget_status": services.budget_status(),
@@ -509,11 +448,7 @@ def device_dashboard(limit: int = 25):
         "split_summary": services.split_balances(),
         "splits": services.list_splits(include_settled=False),
         "bookmarks": services.list_bookmarks(),
-        "health_summary": health["averages"],
-        "health_logs": health["logs"],
-        "jobs": services.list_job_applications(),
-        "docs": services.list_doc_expiries(),
-        "contacts": services.list_contacts(),
         "whatsapp": services.list_whatsapp_messages(limit=30),
+        "whatsapp_inbox": services.whatsapp_inbox(),
         "briefing": services.unified_briefing(),
     }

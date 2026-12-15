@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     redact_raw_notifications: bool = False
     default_currency: str = "INR"
     timezone: str = "Asia/Kolkata"
+    whatsapp_retention_days: int = 90
     firebase_service_account_json: str = ""
     host: str = "0.0.0.0"
     port: int = 8000

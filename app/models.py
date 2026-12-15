@@ -5,7 +5,6 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
-    Float,
     Index,
     Integer,
     Numeric,
@@ -137,56 +136,6 @@ class Bookmark(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class HealthLog(Base):
-    __tablename__ = "health_logs"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    log_date: Mapped[date] = mapped_column(Date, index=True)
-    metric: Mapped[str] = mapped_column(String(60), index=True)  # sleep_hrs, workout, weight_kg, steps, mood
-    value: Mapped[float] = mapped_column(Float)
-    unit: Mapped[str] = mapped_column(String(32), default="")
-    notes: Mapped[Optional[str]] = mapped_column(String(240), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
-class JobApplication(Base):
-    __tablename__ = "job_applications"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    company: Mapped[str] = mapped_column(String(140))
-    role: Mapped[str] = mapped_column(String(180))
-    location: Mapped[str] = mapped_column(String(120), default="")
-    status: Mapped[str] = mapped_column(String(32), default="applied")  # saved, applied, oa, interview, offer, rejected
-    url: Mapped[str] = mapped_column(Text, default="")
-    fit_score: Mapped[int] = mapped_column(Integer, default=0)
-    follow_up_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
-    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-
-
-class DocVaultItem(Base):
-    __tablename__ = "doc_vault_items"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    title: Mapped[str] = mapped_column(String(180))
-    doc_type: Mapped[str] = mapped_column(String(60), default="other")  # passport, license, insurance, tax, warranty, other
-    expiry_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
-    reminder_days_before: Mapped[int] = mapped_column(Integer, default=30)
-    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
-class Contact(Base):
-    __tablename__ = "contacts"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(140), unique=True)
-    relationship: Mapped[str] = mapped_column(String(60), default="peer")  # mentor, recruiter, colleague, friend, family
-    company: Mapped[str] = mapped_column(String(140), default="")
-    contact_info: Mapped[str] = mapped_column(String(200), default="")
-    last_contacted: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
-    cadence_days: Mapped[int] = mapped_column(Integer, default=45)
-    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
 class WhatsAppMessage(Base):
     __tablename__ = "whatsapp_messages"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -198,6 +147,13 @@ class WhatsAppMessage(Base):
     body: Mapped[str] = mapped_column(Text)
     read: Mapped[bool] = mapped_column(Boolean, default=False)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now(), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WhatsAppMutedChat(Base):
+    __tablename__ = "whatsapp_muted_chats"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chat_name: Mapped[str] = mapped_column(String(180), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

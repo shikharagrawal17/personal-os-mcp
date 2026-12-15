@@ -188,15 +188,12 @@ class MainActivity : Activity() {
                         val tasks = json.optJSONArray("tasks") ?: JSONArray()
                         val splits = json.optJSONArray("splits") ?: JSONArray()
                         val bookmarks = json.optJSONArray("bookmarks") ?: JSONArray()
-                        val docs = json.optJSONArray("docs") ?: JSONArray()
-                        val jobs = json.optJSONArray("jobs") ?: JSONArray()
-                        val contacts = json.optJSONArray("contacts") ?: JSONArray()
                         val wa = json.optJSONArray("whatsapp") ?: JSONArray()
 
-                        syncBanner.text = "Synced · ${tasks.length()} task(s), ${rems.length()} reminder(s), ${txs.length()} tx, ${wa.length()} WA, ${jobs.length()} job(s)"
+                        syncBanner.text = "Synced · ${tasks.length()} task(s), ${rems.length()} reminder(s), ${txs.length()} tx, ${wa.length()} WA"
                         syncBanner.background = UiTheme.roundedBox(this@MainActivity, UiTheme.cPeriwinkle, 12)
                         syncBanner.setTextColor(UiTheme.cNavy)
-                        renderStatPills(tasks.length(), rems.length(), txs.length(), splits.length(), notes.length() + bookmarks.length(), docs.length(), jobs.length(), contacts.length(), wa.length(), habits.length(), budgets.length())
+                        renderStatPills(tasks.length(), rems.length(), txs.length(), splits.length(), notes.length() + bookmarks.length(), wa.length(), habits.length(), budgets.length())
                         renderDashboardCards()
                     } else {
                         syncBanner.text = "Sync failed (HTTP $code). Check Settings → Token."
@@ -208,7 +205,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderStatPills(
-        tasks: Int, rems: Int, txs: Int, splits: Int, brain: Int, docs: Int, jobs: Int, contacts: Int, wa: Int, habits: Int, budgets: Int
+        tasks: Int, rems: Int, txs: Int, splits: Int, brain: Int, wa: Int, habits: Int, budgets: Int
     ) {
         statStrip.removeAllViews()
         val items = listOf(
@@ -216,10 +213,9 @@ class MainActivity : Activity() {
             "Reminders: $rems" to "tasks",
             "Tx: $txs · Budgets: $budgets" to "money",
             "Splits: $splits" to "money",
-            "Brain: $brain · Docs: $docs" to "brain",
-            "WA: $wa · CRM: $contacts" to "career",
-            "Habits: $habits" to "health",
-            "Jobs: $jobs" to "career"
+            "Brain: $brain" to "brain",
+            "WhatsApp: $wa" to "career",
+            "Habits: $habits" to "health"
         )
         for ((lbl, target) in items) {
             val p = UiTheme.tagChip(this, lbl, UiTheme.cPeriwinkle, UiTheme.cNavy)
@@ -284,11 +280,6 @@ class MainActivity : Activity() {
         val splitSummary = data.optJSONObject("split_summary") ?: JSONObject()
         val splits = data.optJSONArray("splits") ?: JSONArray()
         val bookmarks = data.optJSONArray("bookmarks") ?: JSONArray()
-        val healthSummary = data.optJSONArray("health_summary") ?: JSONArray()
-        val healthLogs = data.optJSONArray("health_logs") ?: JSONArray()
-        val jobs = data.optJSONArray("jobs") ?: JSONArray()
-        val docs = data.optJSONArray("docs") ?: JSONArray()
-        val contacts = data.optJSONArray("contacts") ?: JSONArray()
         val waMsgs = data.optJSONArray("whatsapp") ?: JSONArray()
         val briefing = data.optJSONObject("briefing")
 
@@ -312,19 +303,13 @@ class MainActivity : Activity() {
         }
         if (activeTab == "brain") {
             dashboardCardsBox.addView(buildBookmarksCard(bookmarks, limit = 25))
-            dashboardCardsBox.addView(buildDocsCard(docs, limit = 25))
             dashboardCardsBox.addView(buildNotesCard(notes, limit = 25))
         }
         if (activeTab == "health") {
-            dashboardCardsBox.addView(buildHealthCard(healthSummary, healthLogs, limit = 25))
             dashboardCardsBox.addView(buildHabitsCard(habits))
         }
         if (activeTab == "overview" || activeTab == "career") {
             dashboardCardsBox.addView(buildWhatsAppCard(waMsgs, limit = if (activeTab == "overview") 3 else 25))
-            if (activeTab == "career") {
-                dashboardCardsBox.addView(buildJobsCard(jobs, limit = 25))
-                dashboardCardsBox.addView(buildContactsCard(contacts, limit = 25))
-            }
         }
         if (activeTab == "overview") {
             dashboardCardsBox.addView(buildHabitsCard(habits))
@@ -343,7 +328,7 @@ class MainActivity : Activity() {
                 setTextColor(UiTheme.cIce)
             })
             dark.addView(TextView(this).apply {
-                text = "SMS expenses, WhatsApp chats, FCM alarms, Share Sheet links, tasks, splits, health, jobs & CRM synced live."
+                text = "SMS expenses, WhatsApp chats, FCM alarms, Share Sheet links, tasks, splits & habits synced live."
                 textSize = 13.5f
                 setTextColor(UiTheme.cStone)
                 setPadding(0, UiTheme.dp(this@MainActivity, 6), 0, UiTheme.dp(this@MainActivity, 6))
@@ -793,10 +778,10 @@ class MainActivity : Activity() {
             letterSpacing = 0.14f
         })
         val tasks = briefing.optJSONArray("open_tasks")?.length() ?: 0
-        val docs = briefing.optJSONArray("expiring_docs")?.length() ?: 0
-        val crm = briefing.optJSONArray("contacts_to_ping")?.length() ?: 0
+        val waUnread = briefing.optJSONArray("unread_whatsapp")?.length() ?: 0
+        val waAsks = briefing.optJSONArray("whatsapp_action_items")?.length() ?: 0
         val mtd = briefing.optString("month_to_date_spending", "0")
-        val line = "MTD ₹$mtd · $tasks open task(s) · $docs expiring doc(s) · $crm CRM ping(s)"
+        val line = "MTD ₹$mtd · $tasks open task(s) · $waUnread unread WhatsApp · $waAsks ask(s)"
         card.addView(TextView(this).apply {
             text = line
             typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
@@ -982,126 +967,9 @@ class MainActivity : Activity() {
         return card
     }
 
-    private fun buildDocsCard(docs: JSONArray, limit: Int): LinearLayout {
-        val card = UiTheme.cardContainer(this)
-        buildSectionHeader(card, "Document Expiry Vault", "IDs, policies & tax deadlines", "+ Doc") { showDocDialog() }
-        if (docs.length() == 0) {
-            card.addView(TextView(this).apply {
-                text = "No document expiries tracked yet."
-                textSize = 13.5f
-                setTextColor(UiTheme.cMuted)
-                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
-            })
-            return card
-        }
-        for (i in 0 until minOf(docs.length(), limit)) {
-            val d = docs.getJSONObject(i)
-            val row = UiTheme.itemRow(this)
-            row.addView(TextView(this).apply {
-                text = "${d.getString("title")} (${d.optString("doc_type", "id")})"
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                textSize = 14f
-                setTextColor(UiTheme.cCharcoal)
-            })
-            val daysText = if (!d.isNull("days_left")) {
-                val days = d.optInt("days_left", 0)
-                "Expires ${d.optString("expiry_date", "")} · $days day(s) left" to (days <= 30)
-            } else {
-                "No expiry date" to false
-            }
-            row.addView(TextView(this).apply {
-                text = daysText.first
-                textSize = 12f
-                setTextColor(if (daysText.second) UiTheme.cOrange else UiTheme.cMuted)
-            })
-            card.addView(row)
-        }
-        return card
-    }
-
-    private fun buildHealthCard(summary: JSONArray, logs: JSONArray, limit: Int): LinearLayout {
-        val card = UiTheme.cardContainer(this)
-        buildSectionHeader(card, "Health & Fitness", "14-day averages & recent logs", "+ Log") { showHealthDialog() }
-        if (summary.length() > 0) {
-            val avgParts = mutableListOf<String>()
-            for (i in 0 until minOf(summary.length(), 4)) {
-                val a = summary.optJSONObject(i) ?: continue
-                avgParts.add("${a.optString("metric")}: ${a.opt("average")} ${a.optString("unit", "")}".trim())
-            }
-            if (avgParts.isNotEmpty()) {
-                card.addView(TextView(this).apply {
-                    text = "14d avg · ${avgParts.joinToString(" · ")}"
-                    typeface = Typeface.MONOSPACE
-                    textSize = 11.5f
-                    setTextColor(UiTheme.cNavy)
-                    setPadding(0, UiTheme.dp(this@MainActivity, 8), 0, UiTheme.dp(this@MainActivity, 2))
-                })
-            }
-        }
-        if (logs.length() == 0) {
-            card.addView(TextView(this).apply {
-                text = "No health logs recorded yet."
-                textSize = 13.5f
-                setTextColor(UiTheme.cMuted)
-                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
-            })
-            return card
-        }
-        for (i in 0 until minOf(logs.length(), limit)) {
-            val l = logs.getJSONObject(i)
-            val row = UiTheme.itemRow(this)
-            row.addView(TextView(this).apply {
-                text = "${l.getString("metric")}: ${l.opt("value") ?: ""} ${l.optString("unit", "")}".trim()
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                textSize = 14f
-                setTextColor(UiTheme.cCharcoal)
-            })
-            row.addView(TextView(this).apply {
-                text = "${l.optString("log_date", "")} ${l.optString("notes", "")}".trim()
-                textSize = 12f
-                setTextColor(UiTheme.cMuted)
-            })
-            card.addView(row)
-        }
-        return card
-    }
-
-    private fun buildJobsCard(jobs: JSONArray, limit: Int): LinearLayout {
-        val card = UiTheme.cardContainer(this)
-        buildSectionHeader(card, "Career Pipeline", "Applications & interviews", "+ Job") { showJobDialog() }
-        if (jobs.length() == 0) {
-            card.addView(TextView(this).apply {
-                text = "No job applications tracked yet."
-                textSize = 13.5f
-                setTextColor(UiTheme.cMuted)
-                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
-            })
-            return card
-        }
-        for (i in 0 until minOf(jobs.length(), limit)) {
-            val j = jobs.getJSONObject(i)
-            val row = UiTheme.itemRow(this)
-            row.addView(TextView(this).apply {
-                text = "${j.getString("company")} — ${j.getString("role")}"
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                textSize = 14f
-                setTextColor(UiTheme.cCharcoal)
-            })
-            val followUp = j.optString("follow_up_date", "").let { if (it == "null") "" else it }
-            val meta = if (followUp.isNotBlank()) "Stage: ${j.optString("status", "applied")} · Follow up $followUp" else "Stage: ${j.optString("status", "applied")}"
-            row.addView(TextView(this).apply {
-                text = meta
-                textSize = 12f
-                setTextColor(UiTheme.cNavy)
-            })
-            card.addView(row)
-        }
-        return card
-    }
-
     private fun buildWhatsAppCard(waMsgs: JSONArray, limit: Int): LinearLayout {
         val card = UiTheme.cardContainer(this)
-        buildSectionHeader(card, "WhatsApp Sync", "Personal messages synced from phone", "Mark All Read") {
+        buildSectionHeader(card, "WhatsApp", "Tap → Task to act on a message · long-press to mute a chat", "Mark All Read") {
             postDeviceJson("/v1/device/whatsapp/read", JSONObject(), method = "PATCH") {
                 Toast.makeText(this, "WhatsApp marked read", Toast.LENGTH_SHORT).show()
             }
@@ -1141,6 +1009,17 @@ class MainActivity : Activity() {
                 ellipsize = TextUtils.TruncateAt.END
             })
             line.addView(left)
+            line.addView(UiTheme.compactPill(this, "→ Task", UiTheme.cPeriwinkle, UiTheme.cNavy) {
+                postDeviceJson("/v1/device/whatsapp/$id/to-task", JSONObject()) {
+                    Toast.makeText(this, "Task created", Toast.LENGTH_SHORT).show()
+                }
+            })
+            row.setOnLongClickListener {
+                postDeviceJson("/v1/device/whatsapp/mute", JSONObject().put("chat", chat)) {
+                    Toast.makeText(this, "Muted $chat", Toast.LENGTH_SHORT).show()
+                }
+                true
+            }
             if (!m.optBoolean("read", false)) {
                 line.addView(UiTheme.compactPill(this, "Read", UiTheme.cNavy, UiTheme.cCanvas) {
                     postDeviceJson("/v1/device/whatsapp/read", JSONObject().put("message_id", id), method = "PATCH") {
@@ -1149,37 +1028,6 @@ class MainActivity : Activity() {
                 })
             }
             row.addView(line)
-            card.addView(row)
-        }
-        return card
-    }
-
-    private fun buildContactsCard(contacts: JSONArray, limit: Int): LinearLayout {
-        val card = UiTheme.cardContainer(this)
-        buildSectionHeader(card, "Personal CRM", "People & catch-up cadence", "+ Person") { showContactDialog() }
-        if (contacts.length() == 0) {
-            card.addView(TextView(this).apply {
-                text = "No contacts saved yet."
-                textSize = 13.5f
-                setTextColor(UiTheme.cMuted)
-                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
-            })
-            return card
-        }
-        for (i in 0 until minOf(contacts.length(), limit)) {
-            val c = contacts.getJSONObject(i)
-            val row = UiTheme.itemRow(this)
-            row.addView(TextView(this).apply {
-                text = "${c.getString("name")} (${c.optString("relationship", "peer")})"
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                textSize = 14f
-                setTextColor(UiTheme.cCharcoal)
-            })
-            row.addView(TextView(this).apply {
-                text = "${c.optString("company", "")} · ping every ${c.optInt("cadence_days", 30)}d".trimStart(' ', '·')
-                textSize = 12f
-                setTextColor(if (c.optBoolean("overdue", false)) UiTheme.cOrange else UiTheme.cMuted)
-            })
             card.addView(row)
         }
         return card
@@ -1263,82 +1111,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showDocDialog() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val tIn = UiTheme.inputField(this, "Document title (e.g. Passport)")
-        val typeIn = UiTheme.inputField(this, "Type (id/insurance/tax/warranty)", "id")
-        val expIn = UiTheme.inputField(this, "Expiry YYYY-MM-DD", java.time.LocalDate.now().plusYears(1).toString())
-        box.addView(tIn); box.addView(typeIn); box.addView(expIn)
-        showStyledDialog("Add Expiry Item", box) {
-            val body = JSONObject()
-                .put("title", tIn.text.toString().ifBlank { "Document" })
-                .put("doc_type", typeIn.text.toString().ifBlank { "id" })
-                .put("expiry_date", expIn.text.toString())
-            postDeviceJson("/v1/device/docs-vault", body) {
-                Toast.makeText(this, "Expiry saved", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    private fun showHealthDialog() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val mIn = UiTheme.inputField(this, "Metric (sleep_hrs, steps, workout, weight_kg)", "sleep_hrs")
-        val vIn = UiTheme.inputField(this, "Value (e.g. 7.5)").apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        }
-        val nIn = UiTheme.inputField(this, "Notes (optional)")
-        box.addView(mIn); box.addView(vIn); box.addView(nIn)
-        showStyledDialog("Log Health Metric", box) {
-            val v = vIn.text.toString().toDoubleOrNull() ?: return@showStyledDialog
-            val body = JSONObject()
-                .put("metric", mIn.text.toString().ifBlank { "sleep_hrs" })
-                .put("value", v)
-                .put("notes", nIn.text.toString())
-            postDeviceJson("/v1/device/health/logs", body) {
-                Toast.makeText(this, "Health log saved", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    private fun showJobDialog() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val cIn = UiTheme.inputField(this, "Company")
-        val rIn = UiTheme.inputField(this, "Role")
-        val sIn = UiTheme.inputField(this, "Status (saved/applied/oa/interview/offer/rejected)", "applied")
-        val uIn = UiTheme.inputField(this, "Posting URL (optional)")
-        box.addView(cIn); box.addView(rIn); box.addView(sIn); box.addView(uIn)
-        showStyledDialog("Track Job Application", box) {
-            val body = JSONObject()
-                .put("company", cIn.text.toString().ifBlank { "Company" })
-                .put("role", rIn.text.toString().ifBlank { "Software Engineer" })
-                .put("status", sIn.text.toString().ifBlank { "applied" })
-                .put("url", uIn.text.toString())
-            postDeviceJson("/v1/device/jobs", body) {
-                Toast.makeText(this, "Job saved", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    private fun showContactDialog() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val nIn = UiTheme.inputField(this, "Name")
-        val rIn = UiTheme.inputField(this, "Relationship (friend/mentor/recruiter)", "peer")
-        val cIn = UiTheme.inputField(this, "Company / context")
-        box.addView(nIn); box.addView(rIn); box.addView(cIn)
-        showStyledDialog("Add Contact", box) {
-            val body = JSONObject()
-                .put("name", nIn.text.toString().ifBlank { "Contact" })
-                .put("relationship", rIn.text.toString().ifBlank { "peer" })
-                .put("company", cIn.text.toString())
-            postDeviceJson("/v1/device/contacts", body) {
-                Toast.makeText(this, "Contact saved", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
     private fun showSearchDialog() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val qIn = UiTheme.inputField(this, "Search transactions, tasks, notes, jobs, contacts...")
+        val qIn = UiTheme.inputField(this, "Search transactions, tasks, notes, WhatsApp...")
         val out = TextView(this).apply {
             textSize = 12.5f
             setTextColor(UiTheme.cCharcoal)
@@ -1381,7 +1156,7 @@ class MainActivity : Activity() {
                             } else {
                                 val j = JSONObject(b)
                                 val resObj = j.optJSONObject("results") ?: j
-                                val summary = listOf("transactions", "tasks", "reminders", "notes", "bookmarks", "jobs", "docs", "contacts", "whatsapp")
+                                val summary = listOf("transactions", "tasks", "reminders", "notes", "bookmarks", "subscriptions", "splits", "whatsapp")
                                     .mapNotNull { k ->
                                         val arr = resObj.optJSONArray(k)
                                         if (arr != null && arr.length() > 0) "$k: ${arr.length()}" else null
@@ -1535,7 +1310,7 @@ class MainActivity : Activity() {
         // ==================== HOME VIEW (DEFAULT) ====================
         homeView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         homeView.addView(TextView(this).apply {
-            text = "Money, tasks, second brain, health, WhatsApp & CRM."
+            text = "Money, tasks, second brain, habits & WhatsApp."
             typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
             textSize = 22f
             setTextColor(UiTheme.cNavy)
@@ -1554,7 +1329,7 @@ class MainActivity : Activity() {
             setOnClickListener { showSearchDialog() }
         }
         searchLaunchBar.addView(TextView(this).apply {
-            text = "Search everything (tx, tasks, WA, jobs, notes...)"
+            text = "Search everything (tx, tasks, WA, notes...)"
             textSize = 13f
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
@@ -1579,9 +1354,9 @@ class MainActivity : Activity() {
             "overview" to "Overview",
             "tasks" to "Tasks",
             "money" to "Money & Splits",
-            "brain" to "Brain & Vault",
-            "health" to "Health & Habits",
-            "career" to "Career, WA & CRM"
+            "brain" to "Notes & Links",
+            "health" to "Habits",
+            "career" to "WhatsApp"
         )
         for ((key, label) in tabs) {
             val isSel = key == "overview"

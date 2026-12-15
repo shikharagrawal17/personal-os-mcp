@@ -12,12 +12,8 @@ from .db import SessionLocal
 from .models import (
     Bookmark,
     Budget,
-    Contact,
-    DocVaultItem,
     Habit,
     HabitLog,
-    HealthLog,
-    JobApplication,
     Note,
     Reminder,
     SplitEntry,
@@ -25,12 +21,13 @@ from .models import (
     Task,
     Transaction,
     WhatsAppMessage,
+    WhatsAppMutedChat,
 )
 
 CADENCE_MONTHS = {"monthly": 1, "quarterly": 3, "yearly": 12}
 CADENCES = ("daily", "weekly", "monthly", "quarterly", "yearly")
 SUB_CADENCES = ("weekly", "monthly", "quarterly", "yearly")
-REMINDER_RECURRENCES = ("daily", "weekly", "monthly")
+REMINDER_RECURRENCES = ("daily", "weekly", "monthly", "yearly")
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
 
@@ -656,263 +653,6 @@ def mark_bookmark_read(bookmark_id: int) -> Dict[str, Any]:
         return {"updated": True, "bookmark": _bookmark_dict(row)}
 
 
-# ---------------- Health Logs ----------------
-
-def log_health(
-    *,
-    metric: str,
-    value: float,
-    unit: str = "",
-    notes: str = "",
-    log_date: Optional[str] = None,
-) -> Dict[str, Any]:
-    d = _parse_date(log_date, default=local_today())
-    clean_metric = metric.strip().lower()[:60]
-    default_units = {"sleep_hrs": "hrs", "weight_kg": "kg", "steps": "steps", "workout": "mins", "mood": "/5"}
-    resolved_unit = unit.strip()[:32] or default_units.get(clean_metric, "")
-    with SessionLocal() as db:
-        row = HealthLog(
-            log_date=d,
-            metric=clean_metric,
-            value=float(value),
-            unit=resolved_unit,
-            notes=notes.strip()[:240] or None,
-        )
-        db.add(row)
-        db.commit()
-        db.refresh(row)
-        return {
-            "id": row.id,
-            "log_date": row.log_date.isoformat(),
-            "metric": row.metric,
-            "value": row.value,
-            "unit": row.unit,
-            "notes": row.notes,
-        }
-
-
-def health_summary(days: int = 14) -> Dict[str, Any]:
-    cutoff = local_today() - timedelta(days=max(days, 1))
-    with SessionLocal() as db:
-        rows = db.scalars(
-            select(HealthLog).where(HealthLog.log_date >= cutoff).order_by(HealthLog.log_date.desc(), HealthLog.id.desc())
-        ).all()
-        grouped: Dict[str, List[HealthLog]] = {}
-        for r in rows:
-            grouped.setdefault(r.metric, []).append(r)
-        averages = []
-        for metric, items in sorted(grouped.items()):
-            avg_val = round(sum(i.value for i in items) / len(items), 2)
-            averages.append(
-                {
-                    "metric": metric,
-                    "entries": len(items),
-                    "average": avg_val,
-                    "latest": items[0].value,
-                    "unit": items[0].unit,
-                }
-            )
-        recent = [
-            {
-                "id": r.id,
-                "log_date": r.log_date.isoformat(),
-                "metric": r.metric,
-                "value": r.value,
-                "unit": r.unit,
-                "notes": r.notes,
-            }
-            for r in rows[:40]
-        ]
-        return {"window_days": days, "averages": averages, "logs": recent}
-
-
-# ---------------- Career / Job Applications ----------------
-
-def log_job_application(
-    *,
-    company: str,
-    role: str,
-    location: str = "",
-    status: str = "applied",
-    url: str = "",
-    fit_score: int = 0,
-    follow_up_date: Optional[str] = None,
-    notes: str = "",
-) -> Dict[str, Any]:
-    valid = {"saved", "applied", "oa", "interview", "offer", "rejected"}
-    st = status.strip().lower() if status.strip().lower() in valid else "applied"
-    fdate = _parse_date(follow_up_date, default=(local_today() + timedelta(days=7) if st == "applied" else None))
-    with SessionLocal() as db:
-        row = JobApplication(
-            company=company.strip()[:140],
-            role=role.strip()[:180],
-            location=location.strip()[:120],
-            status=st,
-            url=url.strip(),
-            fit_score=max(0, min(100, int(fit_score))),
-            follow_up_date=fdate,
-            notes=notes.strip() or None,
-        )
-        db.add(row)
-        db.commit()
-        db.refresh(row)
-        return _job_dict(row)
-
-
-def _job_dict(r: JobApplication) -> Dict[str, Any]:
-    return {
-        "id": r.id,
-        "company": r.company,
-        "role": r.role,
-        "location": r.location,
-        "status": r.status,
-        "url": r.url,
-        "fit_score": r.fit_score,
-        "follow_up_date": r.follow_up_date.isoformat() if r.follow_up_date else None,
-        "notes": r.notes,
-    }
-
-
-def list_job_applications(status: str = "all") -> List[Dict[str, Any]]:
-    with SessionLocal() as db:
-        stmt = select(JobApplication).order_by(JobApplication.updated_at.desc(), JobApplication.id.desc()).limit(100)
-        if status and status != "all":
-            stmt = stmt.where(JobApplication.status == status.strip().lower())
-        return [_job_dict(r) for r in db.scalars(stmt).all()]
-
-
-def update_job_status(job_id: int, status: str, notes: str = "") -> Dict[str, Any]:
-    valid = {"saved", "applied", "oa", "interview", "offer", "rejected"}
-    st = status.strip().lower()
-    if st not in valid:
-        return {"updated": False, "error": f"status must be one of {sorted(valid)}"}
-    with SessionLocal() as db:
-        row = db.get(JobApplication, job_id)
-        if not row:
-            return {"updated": False, "error": "Job application not found"}
-        row.status = st
-        if notes.strip():
-            row.notes = notes.strip()
-        db.commit()
-        db.refresh(row)
-        return {"updated": True, "job": _job_dict(row)}
-
-
-# ---------------- Document Expiry Vault ----------------
-
-def add_doc_expiry(
-    *,
-    title: str,
-    doc_type: str = "other",
-    expiry_date: Optional[str] = None,
-    reminder_days_before: int = 30,
-    notes: str = "",
-) -> Dict[str, Any]:
-    exp = _parse_date(expiry_date)
-    with SessionLocal() as db:
-        row = DocVaultItem(
-            title=title.strip()[:180],
-            doc_type=(doc_type.strip().lower() or "other")[:60],
-            expiry_date=exp,
-            reminder_days_before=max(1, int(reminder_days_before)),
-            notes=notes.strip() or None,
-        )
-        db.add(row)
-        db.commit()
-        db.refresh(row)
-        return _doc_dict(row)
-
-
-def _doc_dict(r: DocVaultItem) -> Dict[str, Any]:
-    days_left = (r.expiry_date - local_today()).days if r.expiry_date else None
-    return {
-        "id": r.id,
-        "title": r.title,
-        "doc_type": r.doc_type,
-        "expiry_date": r.expiry_date.isoformat() if r.expiry_date else None,
-        "days_left": days_left,
-        "expiring_soon": days_left is not None and days_left <= r.reminder_days_before,
-        "reminder_days_before": r.reminder_days_before,
-        "notes": r.notes,
-    }
-
-
-def list_doc_expiries(within_days: Optional[int] = None) -> List[Dict[str, Any]]:
-    with SessionLocal() as db:
-        stmt = select(DocVaultItem).order_by(DocVaultItem.expiry_date.asc()).limit(100)
-        if within_days is not None:
-            cutoff = local_today() + timedelta(days=max(within_days, 0))
-            stmt = stmt.where(DocVaultItem.expiry_date.is_not(None), DocVaultItem.expiry_date <= cutoff)
-        return [_doc_dict(r) for r in db.scalars(stmt).all()]
-
-
-# ---------------- Personal CRM / Contacts ----------------
-
-def upsert_contact(
-    *,
-    name: str,
-    relationship: str = "peer",
-    company: str = "",
-    contact_info: str = "",
-    last_contacted: Optional[str] = None,
-    cadence_days: int = 45,
-    notes: str = "",
-) -> Dict[str, Any]:
-    clean = name.strip()[:140]
-    lc = _parse_date(last_contacted, default=local_today())
-    with SessionLocal() as db:
-        row = db.scalar(select(Contact).where(func.lower(Contact.name) == clean.lower()))
-        if row:
-            row.relationship = (relationship.strip().lower() or row.relationship)[:60]
-            if company.strip():
-                row.company = company.strip()[:140]
-            if contact_info.strip():
-                row.contact_info = contact_info.strip()[:200]
-            row.last_contacted = lc
-            row.cadence_days = max(1, int(cadence_days))
-            if notes.strip():
-                row.notes = notes.strip()
-        else:
-            row = Contact(
-                name=clean,
-                relationship=(relationship.strip().lower() or "peer")[:60],
-                company=company.strip()[:140],
-                contact_info=contact_info.strip()[:200],
-                last_contacted=lc,
-                cadence_days=max(1, int(cadence_days)),
-                notes=notes.strip() or None,
-            )
-            db.add(row)
-        db.commit()
-        db.refresh(row)
-        return _contact_dict(row)
-
-
-def _contact_dict(r: Contact) -> Dict[str, Any]:
-    days_since = (local_today() - r.last_contacted).days if r.last_contacted else None
-    overdue = days_since is None or days_since >= r.cadence_days
-    return {
-        "id": r.id,
-        "name": r.name,
-        "relationship": r.relationship,
-        "company": r.company,
-        "contact_info": r.contact_info,
-        "last_contacted": r.last_contacted.isoformat() if r.last_contacted else None,
-        "days_since_contact": days_since,
-        "cadence_days": r.cadence_days,
-        "overdue": overdue,
-        "notes": r.notes,
-    }
-
-
-def list_contacts(only_overdue: bool = False) -> List[Dict[str, Any]]:
-    with SessionLocal() as db:
-        rows = [_contact_dict(r) for r in db.scalars(select(Contact).order_by(Contact.name.asc())).all()]
-        if only_overdue:
-            return [c for c in rows if c["overdue"]]
-        return rows
-
-
 # ---------------- Habits Helper ----------------
 
 def compute_habit_streaks() -> List[Dict[str, Any]]:
@@ -965,8 +705,132 @@ def _wa_dict(r: WhatsAppMessage) -> Dict[str, Any]:
         "body": r.body,
         "package_name": r.package_name,
         "read": r.read,
-        "received_at": r.received_at.isoformat() if r.received_at else None,
+        "received_at": _iso_utc(r.received_at),
     }
+
+
+def _purge_old_whatsapp(db) -> int:
+    days = settings.whatsapp_retention_days
+    if days <= 0:
+        return 0
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    old = db.scalars(select(WhatsAppMessage).where(WhatsAppMessage.created_at < cutoff)).all()
+    for r in old:
+        db.delete(r)
+    return len(old)
+
+
+def muted_whatsapp_chats() -> List[str]:
+    with SessionLocal() as db:
+        return [c.lower() for c in db.scalars(select(WhatsAppMutedChat.chat_name)).all()]
+
+
+def set_whatsapp_chat_muted(chat: str, muted: bool = True) -> Dict[str, Any]:
+    name = (chat or "").strip()[:180]
+    if not name:
+        return {"updated": False, "error": "chat is required"}
+    with SessionLocal() as db:
+        row = db.scalar(select(WhatsAppMutedChat).where(func.lower(WhatsAppMutedChat.chat_name) == name.lower()))
+        if muted and not row:
+            db.add(WhatsAppMutedChat(chat_name=name))
+        elif not muted and row:
+            db.delete(row)
+        cleared = 0
+        if muted:
+            for r in db.scalars(
+                select(WhatsAppMessage).where(func.lower(WhatsAppMessage.chat_name) == name.lower(), WhatsAppMessage.read.is_(False))
+            ).all():
+                r.read = True
+                cleared += 1
+        db.commit()
+    return {"updated": True, "chat": name, "muted": muted, "marked_read": cleared}
+
+
+def whatsapp_inbox(limit: int = 20) -> List[Dict[str, Any]]:
+    """Unread WhatsApp messages grouped per chat, newest chat first."""
+    with SessionLocal() as db:
+        rows = db.scalars(
+            select(WhatsAppMessage)
+            .where(WhatsAppMessage.read.is_(False))
+            .order_by(WhatsAppMessage.received_at.desc(), WhatsAppMessage.id.desc())
+            .limit(1000)
+        ).all()
+    chats: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        key = r.chat_name.lower()
+        if key not in chats:
+            chats[key] = {
+                "chat_name": r.chat_name,
+                "is_group": r.is_group,
+                "unread": 0,
+                "senders": [],
+                "last_sender": r.sender,
+                "last_message": r.body[:200],
+                "last_at": _iso_utc(r.received_at),
+                "action_items": 0,
+            }
+        chat = chats[key]
+        chat["unread"] += 1
+        if r.sender not in chat["senders"] and len(chat["senders"]) < 5:
+            chat["senders"].append(r.sender)
+        if _wa_action_kinds(r.body):
+            chat["action_items"] += 1
+    return list(chats.values())[: min(max(limit, 1), 100)]
+
+
+_WA_MONEY = re.compile(r"(?:₹|\brs\.?|\binr\b)\s*\d|\b(?:pay|paid|send|transfer|owe|owes|due|split|upi|gpay)\b[^\n]{0,40}\d", re.I)
+_WA_TIME = re.compile(
+    r"\b(?:tomorrow|tonight|today|tmrw|next week|this weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day|deadline|by eod)\b"
+    r"|\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\bat\s+\d{1,2}(?::\d{2})?\b",
+    re.I,
+)
+_WA_REQUEST = re.compile(r"\b(?:can you|could you|please|pls|plz|don't forget|dont forget|remind|call me|let me know|send me)\b", re.I)
+
+
+def _wa_action_kinds(body: str) -> List[str]:
+    kinds = []
+    if _WA_MONEY.search(body or ""):
+        kinds.append("money")
+    if _WA_TIME.search(body or ""):
+        kinds.append("time")
+    if _WA_REQUEST.search(body or ""):
+        kinds.append("request")
+    return kinds
+
+
+def whatsapp_action_items(days: int = 7, limit: int = 30) -> List[Dict[str, Any]]:
+    """Recent WhatsApp messages that look like asks: money requests, plans with a time, or explicit requests."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max(days, 1))
+    with SessionLocal() as db:
+        rows = db.scalars(
+            select(WhatsAppMessage)
+            .where(WhatsAppMessage.received_at >= cutoff)
+            .order_by(WhatsAppMessage.received_at.desc(), WhatsAppMessage.id.desc())
+            .limit(500)
+        ).all()
+    items = []
+    for r in rows:
+        kinds = _wa_action_kinds(r.body)
+        if kinds:
+            items.append({**_wa_dict(r), "kinds": kinds})
+        if len(items) >= min(max(limit, 1), 100):
+            break
+    return items
+
+
+def whatsapp_to_task(message_id: int, priority: str = "P2", due_at: Optional[str] = None) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        row = db.get(WhatsAppMessage, message_id)
+        if not row:
+            return {"created": False, "error": "Message not found"}
+        who = row.sender if not row.is_group or row.sender == row.chat_name else f"{row.sender} ({row.chat_name})"
+        first_line = (row.body.splitlines() or [""])[0]
+        title = f"{who}: {first_line}"[:240]
+        notes = f"From WhatsApp {row.chat_name} at {_iso_utc(row.received_at)}\n\n{row.body}"
+        row.read = True
+        db.commit()
+    task = create_task(title=title, project="WhatsApp", priority=priority, due_at=due_at, notes=notes)
+    return {"created": True, "task": task}
 
 
 def _parse_wa_header(title: str, conversation_title: str = "") -> Dict[str, Any]:
@@ -1003,6 +867,8 @@ def ingest_whatsapp_message(
         return {"accepted": False, "reason": "noise_or_sensitive"}
 
     parsed = _parse_wa_header(title, conversation_title)
+    if parsed["chat_name"].lower() in muted_whatsapp_chats():
+        return {"accepted": False, "reason": "muted"}
     when = posted_at if posted_at.tzinfo else posted_at.replace(tzinfo=timezone.utc)
     eid = (event_id or "").strip()[:240]
     norm_body = _norm_wa_body(body)
@@ -1046,14 +912,7 @@ def ingest_whatsapp_message(
             received_at=when,
         )
         db.add(row)
-
-        crm_updated = False
-        if not parsed["is_group"]:
-            contact = db.scalar(select(Contact).where(func.lower(Contact.name) == parsed["sender"].lower()))
-            if contact and (contact.last_contacted is None or when.date() > contact.last_contacted):
-                contact.last_contacted = when.date()
-                crm_updated = True
-
+        _purge_old_whatsapp(db)
         db.commit()
         db.refresh(row)
         return {
@@ -1063,7 +922,6 @@ def ingest_whatsapp_message(
             "chat_name": row.chat_name,
             "sender": row.sender,
             "is_group": row.is_group,
-            "crm_updated": crm_updated,
         }
 
 
@@ -1153,7 +1011,7 @@ def _parse_wa_export_dt(date_s: str, time_s: str) -> datetime:
     for dfmt in ("%d/%m/%y", "%d/%m/%Y", "%m/%d/%y", "%m/%d/%Y"):
         for tfmt in ("%I:%M %p", "%I:%M:%S %p", "%H:%M", "%H:%M:%S"):
             try:
-                return datetime.strptime(f"{date_s.strip()} {clean_t}", f"{dfmt} {tfmt}").replace(tzinfo=timezone.utc)
+                return datetime.strptime(f"{date_s.strip()} {clean_t}", f"{dfmt} {tfmt}").replace(tzinfo=LOCAL_TZ).astimezone(timezone.utc)
             except ValueError:
                 continue
     return datetime.now(timezone.utc)
@@ -1232,15 +1090,6 @@ def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
         bms = db.scalars(
             select(Bookmark).where(or_(Bookmark.title.ilike(like), Bookmark.url.ilike(like), Bookmark.tags.ilike(like))).limit(cap)
         ).all()
-        jobs = db.scalars(
-            select(JobApplication).where(or_(JobApplication.company.ilike(like), JobApplication.role.ilike(like), JobApplication.notes.ilike(like))).limit(cap)
-        ).all()
-        docs = db.scalars(
-            select(DocVaultItem).where(or_(DocVaultItem.title.ilike(like), DocVaultItem.doc_type.ilike(like), DocVaultItem.notes.ilike(like))).limit(cap)
-        ).all()
-        contacts = db.scalars(
-            select(Contact).where(or_(Contact.name.ilike(like), Contact.company.ilike(like), Contact.notes.ilike(like))).limit(cap)
-        ).all()
         wa_msgs = db.scalars(
             select(WhatsAppMessage).where(
                 or_(WhatsAppMessage.chat_name.ilike(like), WhatsAppMessage.sender.ilike(like), WhatsAppMessage.body.ilike(like))
@@ -1266,9 +1115,6 @@ def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
         "subscriptions": [_sub_dict(r) for r in subs],
         "splits": [_split_dict(r) for r in splits],
         "bookmarks": [_bookmark_dict(r) for r in bms],
-        "jobs": [_job_dict(r) for r in jobs],
-        "docs": [_doc_dict(r) for r in docs],
-        "contacts": [_contact_dict(r) for r in contacts],
         "whatsapp": [_wa_dict(r) for r in wa_msgs],
     }
     non_empty = {k: v for k, v in results.items() if v}
@@ -1296,11 +1142,9 @@ def unified_briefing() -> Dict[str, Any]:
         "upcoming_subscriptions": list_subscriptions(within_days=7),
         "split_summary": split_balances(),
         "unread_bookmarks": list_bookmarks(unread_only=True)[:8],
-        "active_jobs": [j for j in list_job_applications("all") if j["status"] in ("applied", "oa", "interview", "offer")][:8],
-        "expiring_docs": list_doc_expiries(within_days=30),
-        "contacts_to_ping": list_contacts(only_overdue=True)[:8],
         "unread_whatsapp": list_whatsapp_messages(limit=10, unread_only=True),
+        "whatsapp_inbox": whatsapp_inbox()[:8],
+        "whatsapp_action_items": whatsapp_action_items(days=2)[:8],
         "pinned_notes": [{"id": n.id, "title": n.title} for n in pinned],
         "habits": compute_habit_streaks(),
-        "health_summary": health_summary(days=7)["averages"],
     }
