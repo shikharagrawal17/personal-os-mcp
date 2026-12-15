@@ -48,7 +48,39 @@ func sha256Hex(_ text: String) -> String {
     return digest.map { String(format: "%02x", $0) }.joined()
 }
 
-final class ShikharOSMenuApp: NSObject, NSApplicationDelegate {
+func readMacBattery() -> (Int?, Bool?) {
+    let proc = Process()
+    proc.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+    proc.arguments = ["-g", "batt"]
+    let pipe = Pipe()
+    proc.standardOutput = pipe
+    do {
+        try proc.run()
+        proc.waitUntilExit()
+        let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let regex = try NSRegularExpression(pattern: #"(\d{1,3})%;\s*([^;]+);"#)
+        if let m = regex.firstMatch(in: out, range: NSRange(out.startIndex..., in: out)),
+           let pctRange = Range(m.range(at: 1), in: out),
+           let stateRange = Range(m.range(at: 2), in: out),
+           let pct = Int(out[pctRange]) {
+            let st = out[stateRange].lowercased()
+            let charging = st.contains("charging") || st.contains("ac attached") || st.contains("charged")
+            return (pct, charging)
+        }
+    } catch {}
+    return (nil, nil)
+}
+
+func postMacNotification(title: String, body: String, sound: String = "Glass") {
+    let t = title.replacingOccurrences(of: "\"", with: "'").prefix(100)
+    let b = body.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ").prefix(180)
+    let proc = Process()
+    proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    proc.arguments = ["-e", "display notification \"\(b)\" with title \"\(t)\" sound name \"\(sound)\""]
+    try? proc.run()
+}
+
+final class ShikharOSMenuApp: NSObject, NSApplicationDelegate, URLSessionDataDelegate {
     private var statusItem: NSStatusItem!
     private var cfg = loadContinuityConfig()
     private var autoSyncClipboard = true
@@ -56,8 +88,13 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate {
     private var lastClipboardText = ""
     private var devices: [[String: Any]] = []
     private var handoffs: [[String: Any]] = []
-    private var syncTimer: Timer?
-    private var clipTimer: Timer?
+    private var sseSession: URLSession?
+    private var sseTask: URLSessionDataTask?
+    private var sseBuffer = ""
+    private var sseConnected = false
+    private var lastEventSeq = 0
+    private var lastHandledPingSeq = 0
+    private var pingAlertOpen = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -71,15 +108,153 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate {
         rebuildMenu()
         sendHeartbeat()
         refreshState()
+        connectSSE()
 
-        clipTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+        Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             self?.checkLocalClipboard()
         }
-        syncTimer = Timer.scheduledTimer(withTimeInterval: 6.0, repeats: true) { [weak self] _ in
+        Timer.scheduledTimer(withTimeInterval: 20.0, repeats: true) { [weak self] _ in
             self?.refreshState()
         }
         Timer.scheduledTimer(withTimeInterval: 60.0, repeats: true) { [weak self] _ in
             self?.sendHeartbeat()
+        }
+    }
+
+    private func connectSSE() {
+        sseTask?.cancel()
+        sseSession?.invalidateAndCancel()
+        sseBuffer = ""
+        sseConnected = false
+        guard !cfg.token.isEmpty,
+              let url = URL(string: "\(cfg.url)/v1/device/continuity/stream?since=\(lastEventSeq)") else {
+            rebuildMenu()
+            return
+        }
+        let conf = URLSessionConfiguration.default
+        conf.timeoutIntervalForRequest = 75
+        conf.timeoutIntervalForResource = 0
+        sseSession = URLSession(configuration: conf, delegate: self, delegateQueue: .main)
+        var req = URLRequest(url: url)
+        req.setValue("Bearer \(cfg.token)", forHTTPHeaderField: "Authorization")
+        req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        sseTask = sseSession?.dataTask(with: req)
+        sseTask?.resume()
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if let http = response as? HTTPURLResponse, http.statusCode == 200 {
+            sseConnected = true
+            rebuildMenu()
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard let chunk = String(data: data, encoding: .utf8) else { return }
+        sseBuffer += chunk
+        while let sepRange = sseBuffer.range(of: "\n\n") {
+            let rawFrame = String(sseBuffer[..<sepRange.lowerBound])
+            sseBuffer.removeSubrange(..<sepRange.upperBound)
+            handleSSEFrame(rawFrame)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        sseConnected = false
+        rebuildMenu()
+        guard !cfg.token.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+            self?.connectSSE()
+        }
+    }
+
+    private func handleSSEFrame(_ frame: String) {
+        var eventType = ""
+        var dataLines: [String] = []
+        for line in frame.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("event:") {
+                eventType = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("data:") {
+                dataLines.append(line.dropFirst(5).trimmingCharacters(in: .whitespaces))
+            }
+        }
+        guard !dataLines.isEmpty,
+              let jsonData = dataLines.joined(separator: "\n").data(using: .utf8),
+              let evt = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any] else { return }
+
+        let seq = evt["id"] as? Int ?? 0
+        if seq > lastEventSeq { lastEventSeq = seq }
+        let etype = (evt["type"] as? String) ?? eventType
+        let payload = evt["payload"] as? [String: Any] ?? [:]
+
+        switch etype {
+        case "clipboard.updated":
+            applyIncomingClipboard(payload)
+            refreshState()
+        case "handoff.created":
+            handleIncomingHandoff(payload)
+            refreshState()
+        case "device.ping":
+            if seq > lastHandledPingSeq || seq == 0 {
+                lastHandledPingSeq = max(lastHandledPingSeq, seq)
+                handleIncomingPing(payload)
+            }
+        case "connected":
+            sseConnected = true
+            rebuildMenu()
+        default:
+            refreshState()
+        }
+    }
+
+    private func applyIncomingClipboard(_ item: [String: Any]) {
+        guard let content = item["content"] as? String, !content.isEmpty else { return }
+        lastClipboardText = content
+        let srcId = item["source_device_id"] as? String ?? ""
+        let h = sha256Hex(content)
+        if autoSyncClipboard && srcId != cfg.device_id && h != lastClipHash {
+            lastClipHash = h
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(content, forType: .string)
+        }
+    }
+
+    private func handleIncomingHandoff(_ item: [String: Any]) {
+        let target = (item["target_device_id"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        if !target.isEmpty && target != cfg.device_id { return }
+        if (item["source_device_id"] as? String) == cfg.device_id { return }
+        let src = item["source_device_name"] as? String ?? "Device"
+        let title = item["title"] as? String ?? "Handoff"
+        postMacNotification(title: "↗ Handoff from \(src)", body: title)
+    }
+
+    private func handleIncomingPing(_ payload: [String: Any]) {
+        let target = (payload["target_device_id"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        if !target.isEmpty && target != cfg.device_id { return }
+        let src = payload["source_device_name"] as? String ?? "ShikharOS"
+        let msg = payload["message"] as? String ?? "Find My MacBook ping"
+
+        postMacNotification(title: "🔔 Ping from \(src)", body: msg, sound: "Ping")
+        NSSound(named: NSSound.Name("Ping"))?.play()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            NSSound(named: NSSound.Name("Ping"))?.play()
+        }
+
+        statusItem.button?.title = "❖ 🔔 PING!"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { [weak self] in
+            self?.statusItem.button?.title = "❖ OS"
+        }
+
+        if !pingAlertOpen {
+            pingAlertOpen = true
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "🔔 Ping from \(src)"
+            alert.informativeText = msg
+            alert.addButton(withTitle: "Got it")
+            alert.runModal()
+            pingAlertOpen = false
         }
     }
 
@@ -103,13 +278,17 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate {
     }
 
     private func sendHeartbeat() {
-        request("/v1/device/continuity/heartbeat", method: "POST", body: [
+        let (batt, charging) = readMacBattery()
+        var body: [String: Any] = [
             "device_id": cfg.device_id,
             "name": cfg.device_name,
             "platform": "mac",
             "active_app": NSWorkspace.shared.frontmostApplication?.localizedName ?? "",
-            "capabilities": "clipboard,handoff,menubar"
-        ])
+            "capabilities": "clipboard,handoff,menubar,sse"
+        ]
+        if let b = batt { body["battery_level"] = b }
+        if let c = charging { body["is_charging"] = c }
+        request("/v1/device/continuity/heartbeat", method: "POST", body: body)
     }
 
     private func refreshState() {
@@ -117,16 +296,11 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate {
             guard let self = self, let dict = json as? [String: Any] else { return }
             self.devices = dict["devices"] as? [[String: Any]] ?? []
             self.handoffs = dict["handoffs"] as? [[String: Any]] ?? []
-            if let clip = dict["latest_clipboard"] as? [String: Any],
-               let content = clip["content"] as? String {
-                self.lastClipboardText = content
-                let srcId = clip["source_device_id"] as? String ?? ""
-                let h = sha256Hex(content)
-                if self.autoSyncClipboard && srcId != self.cfg.device_id && h != self.lastClipHash {
-                    self.lastClipHash = h
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(content, forType: .string)
-                }
+            if let seq = dict["seq"] as? Int, self.lastEventSeq == 0 {
+                self.lastEventSeq = seq
+            }
+            if let clip = dict["latest_clipboard"] as? [String: Any] {
+                self.applyIncomingClipboard(clip)
             }
             self.rebuildMenu()
         }
@@ -205,6 +379,7 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate {
         cfg = loadContinuityConfig()
         sendHeartbeat()
         refreshState()
+        if !sseConnected { connectSSE() }
     }
 
     @objc private func configureConnection() {
@@ -240,6 +415,7 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate {
             saveContinuityConfig(cfg)
             sendHeartbeat()
             refreshState()
+            connectSSE()
         }
     }
 
@@ -247,7 +423,10 @@ final class ShikharOSMenuApp: NSObject, NSApplicationDelegate {
 
     private func rebuildMenu() {
         let menu = NSMenu()
-        let header = NSMenuItem(title: cfg.token.isEmpty ? "ShikharOS · Configure token first" : "ShikharOS Continuity · \(devices.count) device(s)", action: nil, keyEquivalent: "")
+        let liveText = cfg.token.isEmpty
+            ? "ShikharOS · Configure token first"
+            : (sseConnected ? "● Live SSE Sync · \(devices.count) device(s)" : "○ Connecting live stream... · \(devices.count) device(s)")
+        let header = NSMenuItem(title: liveText, action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(.separator())
