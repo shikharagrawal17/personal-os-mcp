@@ -29,6 +29,11 @@ def test_debit_sms_mentioning_credit_is_debit():
     assert p and p["direction"] == "debit"
 
 
+def test_incoming_transfer_is_credit():
+    p = parse_notification("HDFC Bank", "Rahul sent you Rs.500.00 via UPI. Amount credited to A/c XX1234. UPI Ref 123456789")
+    assert p and p["direction"] == "credit"
+
+
 def test_insecure_defaults_detected():
     assert "API_BEARER_TOKEN" in Settings(api_bearer_token="dev-api-token").insecure_defaults()
     assert "API_BEARER_TOKEN" in Settings(api_bearer_token="replace-with-random-secret-one").insecure_defaults()
