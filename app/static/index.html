@@ -76,30 +76,43 @@
     }
 
     .brand-mark {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      background: var(--dark-card);
-      color: var(--orange);
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-family: var(--serif);
-      font-style: italic;
-      font-size: 16px;
       flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(37, 42, 44, 0.16);
+    }
+    .brand-mark svg { width: 38px; height: 38px; display: block; border-radius: 11px; }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.05;
     }
 
     .wordmark {
       font-family: var(--serif);
-      font-size: 20px;
+      font-size: 19px;
       line-height: 1.05;
       color: var(--orange);
     }
 
     .wordmark .italic-indent {
       font-style: italic;
+      color: var(--navy);
       margin-left: 2px;
+    }
+
+    .brand-sub {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 2px;
     }
 
     .topbar-right {
@@ -651,8 +664,22 @@
     <div class="container">
       <header class="topbar">
         <a class="brand-link" href="#top" onclick="showTab('overview'); return false;">
-          <span class="brand-mark">P</span>
-          <span class="wordmark">Personal<span class="italic-indent">OS</span></span>
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none">
+              <rect width="64" height="64" rx="16" fill="#252A2C"/>
+              <path d="M16 0V64M32 0V64M48 0V64M0 16H64M0 32H64M0 48H64" stroke="#EBE9E4" stroke-opacity="0.06" stroke-width="1"/>
+              <ellipse cx="32" cy="34" rx="22" ry="12.5" transform="rotate(-24 32 34)" stroke="#CADCFC" stroke-opacity="0.45" stroke-width="1.8"/>
+              <path d="M14 46L27.5 23L34.5 33L40.5 25.5L50 46Z" fill="#CADCFC" fill-opacity="0.12"/>
+              <path d="M14 45.5L27.5 23.5L34.5 33L40.5 25.5L50 45.5" stroke="#FF5900" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M40.5 21.5C34.5 17.5 23 18.8 22 25.8C21 32.8 42.5 31.8 42.5 39.8C42.5 47.2 28 48.8 21 43.2" stroke="#F8F6F3" stroke-width="4.8" stroke-linecap="round"/>
+              <path d="M32 9.5L33.9 14.6L39 16.5L33.9 18.4L32 23.5L30.1 18.4L25 16.5L30.1 14.6L32 9.5Z" fill="#FF5900"/>
+              <circle cx="32" cy="16.5" r="1.6" fill="#F8F6F3"/>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="wordmark">Shikhar<span class="italic-indent">OS</span></span>
+            <span class="brand-sub">Personal MCP</span>
+          </span>
         </a>
 
         <div class="topbar-right">
@@ -1059,8 +1086,8 @@
     </section>
 
     <footer>
-      <div class="wordmark">Personal<span class="italic-indent">OS</span></div>
-      <div>All-in-One Life &amp; Work OS · FastAPI + PostgreSQL + StreamableHTTP MCP</div>
+      <div class="wordmark">Shikhar<span class="italic-indent">OS</span></div>
+      <div>Shikhar's All-in-One PersonalOS · FastAPI + PostgreSQL + StreamableHTTP MCP</div>
     </footer>
   </div>
 

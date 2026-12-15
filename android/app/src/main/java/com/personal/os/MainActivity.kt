@@ -1488,14 +1488,14 @@ class MainActivity : Activity() {
             }
         }
         wordmarkBox.addView(TextView(this).apply {
-            text = "PersonalOS"
+            text = "ShikharOS"
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-            textSize = 17f
+            textSize = 17.5f
             isSingleLine = true
             setTextColor(UiTheme.cOrange)
         })
         wordmarkBox.addView(TextView(this).apply {
-            text = "39 MCP Tools"
+            text = "Personal MCP · 39 Tools"
             typeface = Typeface.MONOSPACE
             textSize = 10f
             isSingleLine = true

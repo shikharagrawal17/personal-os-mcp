@@ -124,8 +124,8 @@ def _render_consent_page(
   <style>
     body {{ font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#f8f6f3; color:#2a3132; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:16px; }}
     .card {{ background:#ebe9e4; border-radius:20px; max-width:440px; width:100%; padding:32px; }}
-    .mark {{ font-family:"Libre Baskerville", Georgia, serif; color:#ff5900; font-size:20px; line-height:1.05; margin-bottom:18px; }}
-    .mark span {{ display:block; font-style:italic; padding-left:14px; }}
+    .mark {{ display:flex; align-items:center; gap:12px; font-family:"Libre Baskerville", Georgia, serif; color:#ff5900; font-size:21px; line-height:1.05; margin-bottom:18px; }}
+    .mark span {{ font-style:italic; color:#001666; }}
     h1 {{ margin:0 0 10px; font-family:"Libre Baskerville", Georgia, serif; font-style:italic; font-weight:400; font-size:32px; line-height:1.2; letter-spacing:-0.02em; color:#001666; }}
     p {{ color:#5f6566; font-size:15px; line-height:1.45; margin:0 0 14px; }}
     label {{ display:block; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.15em; color:#5f6566; margin-top:16px; margin-bottom:8px; }}
@@ -138,7 +138,7 @@ def _render_consent_page(
 </head>
 <body>
   <div class="card">
-    <div class="mark">Personal<span>OS</span></div>
+    <div class="mark"><svg width="36" height="36" viewBox="0 0 64 64" fill="none" style="border-radius:10px;flex-shrink:0"><rect width="64" height="64" rx="16" fill="#252A2C"/><ellipse cx="32" cy="34" rx="22" ry="12.5" transform="rotate(-24 32 34)" stroke="#CADCFC" stroke-opacity="0.45" stroke-width="1.8"/><path d="M14 45.5L27.5 23.5L34.5 33L40.5 25.5L50 45.5" stroke="#FF5900" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M40.5 21.5C34.5 17.5 23 18.8 22 25.8C21 32.8 42.5 31.8 42.5 39.8C42.5 47.2 28 48.8 21 43.2" stroke="#F8F6F3" stroke-width="4.8" stroke-linecap="round"/><path d="M32 9.5L33.9 14.6L39 16.5L33.9 18.4L32 23.5L30.1 18.4L25 16.5L30.1 14.6L32 9.5Z" fill="#FF5900"/></svg><div>Shikhar<span>OS</span></div></div>
     <h1>Connect {html.escape(client_name)}</h1>
     <p>Authorize access to your <strong>PersonalOS</strong> MCP connector (39 unified tools across Money, Tasks, Brain, Career, CRM, WhatsApp &amp; Health).</p>
     <div class="scope">scope: {html.escape(scope)}</div>
