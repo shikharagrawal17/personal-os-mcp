@@ -187,6 +187,20 @@ class Contact(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class WhatsAppMessage(Base):
+    __tablename__ = "whatsapp_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(240), unique=True)
+    package_name: Mapped[str] = mapped_column(String(80), default="com.whatsapp")
+    chat_name: Mapped[str] = mapped_column(String(180), index=True)
+    sender: Mapped[str] = mapped_column(String(140), index=True)
+    is_group: Mapped[bool] = mapped_column(Boolean, default=False)
+    body: Mapped[str] = mapped_column(Text)
+    read: Mapped[bool] = mapped_column(Boolean, default=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now(), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class OAuthClient(Base):
     __tablename__ = "oauth_clients"
     client_id: Mapped[str] = mapped_column(String(120), primary_key=True)

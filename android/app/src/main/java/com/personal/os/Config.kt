@@ -10,6 +10,8 @@ object Config {
     val KNOWN_PACKAGES: LinkedHashMap<String, String> = linkedMapOf(
         "com.google.android.apps.messaging" to "Google Messages (SMS)",
         "com.samsung.android.messaging" to "Samsung Messages (SMS)",
+        "com.whatsapp" to "WhatsApp (Personal Sync)",
+        "com.whatsapp.w4b" to "WhatsApp Business",
         "com.google.android.apps.nbu.paisa.user" to "Google Pay (UPI)",
         "com.phonepe.app" to "PhonePe (UPI)",
         "net.one97.paytm" to "Paytm (UPI)"
@@ -17,7 +19,8 @@ object Config {
 
     private val DEFAULT_ENABLED = setOf(
         "com.google.android.apps.messaging",
-        "com.samsung.android.messaging"
+        "com.samsung.android.messaging",
+        "com.whatsapp"
     )
 
     fun save(c: Context, url: String, token: String) {

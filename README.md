@@ -1,21 +1,21 @@
 # PersonalOS — All-in-One Life & Work MCP Connector for Gemini
 
-Unified personal operating system: **FastAPI + SQLAlchemy (PostgreSQL / SQLite)**, **StreamableHTTP MCP server (`36` tools)** with **both OAuth 2.1 (for `gemini.google.com` Custom Apps) and Bearer token auth (for Gemini CLI)**, an **Editorial Web Dashboard**, and a **Kotlin Android companion** with SMS ingestion, FCM scheduled reminders, and Android Share Sheet quick capture.
+Unified personal operating system: **FastAPI + SQLAlchemy (PostgreSQL / SQLite)**, **StreamableHTTP MCP server (`39` tools)** with **both OAuth 2.1 (for `gemini.google.com` Custom Apps) and Bearer token auth (for Gemini CLI)**, an **Editorial Web Dashboard**, and a **Kotlin Android companion** with SMS & WhatsApp notification ingestion, FCM scheduled reminders, and Android Share Sheet quick capture.
 
 ## Unified Modules Included
 - **Money, Subscriptions & Splits:** Transactions (`Android SMS` + manual), category Budgets, recurring **Subscriptions & Bills**, and **"Who Owes Whom" IOU Splits**.
 - **Tasks & Reminders:** Prioritized **Tasks (`P0–P3` across Projects)** + recurring **Reminders** synced to Android exact alarms via Firebase Cloud Messaging.
 - **Second Brain & Expiry Vault:** Searchable **Notes**, **Bookmarks / Reading List** (also via Android Share Sheet), and **Document Expiry Vault** (Passport, Insurance, License, Tax deadlines).
 - **Habits & Health:** Daily **Habit Streaks** + rolling 14-day **Health & Fitness Logs** (`sleep_hrs`, `workout`, `steps`, `weight_kg`, `mood`).
-- **Career & Personal CRM:** **Job Application Pipeline** + **Personal CRM** with catch-up overdue alerts.
+- **Career, CRM & WhatsApp:** **Job Application Pipeline**, **Personal CRM** with catch-up overdue alerts, and **Personal WhatsApp Sync** (live Android notifications + chat export import, auto-updating CRM contact timestamps).
 - **Cross-Everything Intelligence:** Universal `search_everything` across all modules and a unified `daily_briefing`.
 
-## MCP Tools (36)
+## MCP Tools (39)
 - **Finance, Subscriptions & Splits (11):** `get_transactions`, `add_expense`, `recategorize_transaction`, `monthly_spending`, `set_budget`, `budget_status`, `add_subscription`, `list_subscriptions`, `add_split`, `split_balances`, `settle_split`
 - **Tasks & Reminders (6):** `create_reminder`, `list_reminders`, `complete_reminder`, `add_task`, `list_tasks`, `update_task_status`
 - **Brain & Vault (8):** `save_note`, `search_notes`, `list_notes`, `save_bookmark`, `list_bookmarks`, `mark_bookmark_read`, `add_doc_expiry`, `list_doc_expiries`
 - **Health & Habits (4):** `log_habit`, `habit_streaks`, `log_health`, `health_summary`
-- **Career & CRM (5):** `log_job_application`, `list_job_applications`, `update_job_status`, `upsert_contact`, `contacts_to_ping`
+- **Career, CRM & WhatsApp (8):** `log_job_application`, `list_job_applications`, `update_job_status`, `upsert_contact`, `contacts_to_ping`, `list_whatsapp_messages`, `search_whatsapp`, `mark_whatsapp_read`
 - **Cross-OS (2):** `search_everything`, `daily_briefing`
 
 ## Run locally (Docker Compose)

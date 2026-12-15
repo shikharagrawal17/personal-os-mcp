@@ -274,7 +274,7 @@
       <button class="tab-btn" data-tab="brain" onclick="showTab('brain')">Brain &amp; Vault</button>
       <button class="tab-btn" data-tab="health" onclick="showTab('health')">Health &amp; Habits</button>
       <button class="tab-btn" data-tab="career" onclick="showTab('career')">Career &amp; CRM</button>
-      <button class="tab-btn" data-tab="gemini" onclick="showTab('gemini')">Gemini (36 Tools)</button>
+      <button class="tab-btn" data-tab="gemini" onclick="showTab('gemini')">Gemini (39 Tools)</button>
     </div>
 
     <div class="search-bar">
@@ -313,6 +313,7 @@
         <span class="stat-pill" onclick="showTab('brain')">Docs <strong id="count-docs">0</strong></span>
         <span class="stat-pill" onclick="showTab('career')">Jobs <strong id="count-jobs">0</strong></span>
         <span class="stat-pill" onclick="showTab('career')">CRM Overdue <strong id="count-crm">0</strong></span>
+        <span class="stat-pill" onclick="showTab('career')">WhatsApp <strong id="count-wa">0</strong></span>
         <span class="stat-pill" onclick="showTab('health')">Habits <strong id="count-hab">0</strong></span>
       </div>
 
@@ -356,7 +357,7 @@
 
       <div class="dark-anchor">
         <div class="dark-inner">
-          <h2>Connected to Gemini · 36 MCP Tools</h2>
+          <h2>Connected to Gemini · 39 MCP Tools</h2>
           <p>Ask Gemini naturally across finance, splits, recurring bills, tasks, reminders, bookmarks, job applications, document expiries, contacts, health, and habits.</p>
           <button class="btn-pill" onclick="showTab('gemini')">View Connection &amp; Tool Map ↗</button>
         </div>
@@ -587,6 +588,22 @@
           </div>
           <div id="crm-list" class="stack"><div class="empty">No contacts saved.</div></div>
         </div>
+
+        <div class="card full">
+          <div class="card-header">
+            <div><h3 class="card-title">WhatsApp Sync</h3><p class="card-desc">Live messages from Android + optional .txt chat export import</p></div>
+            <button class="btn-pill dark sm" onclick="markWaRead()">Mark All Read</button>
+          </div>
+          <div class="form-grid">
+            <div class="form-row">
+              <input id="wa-chat" class="field" placeholder="Chat name for export import (e.g. Family, Aarav)"/>
+              <input id="wa-filter" class="field" placeholder="Filter synced messages..." onkeydown="if(event.key==='Enter') loadAll()"/>
+            </div>
+            <textarea id="wa-export" class="field" placeholder="Optional: paste WhatsApp 'Export Chat' (.txt) lines here to import history..."></textarea>
+            <button class="btn-pill" onclick="importWa()">Import Chat Export ↗</button>
+          </div>
+          <div id="wa-list" class="stack"><div class="empty">No WhatsApp messages synced yet.</div></div>
+        </div>
       </div>
     </section>
 
@@ -595,7 +612,7 @@
       <div class="dark-anchor" style="margin-top: 8px;">
         <div class="dark-inner">
           <h2>Connect to Gemini</h2>
-          <p>StreamableHTTP MCP endpoint exposing 36 unified tools across Money, Tasks, Brain, Career, Health, CRM &amp; Search.</p>
+          <p>StreamableHTTP MCP endpoint exposing 39 unified tools across Money, Tasks, Brain, Career, Health, CRM, WhatsApp &amp; Search.</p>
           <pre id="gemini-web-info" class="code-block"></pre>
           <pre id="gemini-cli-info" class="code-block"></pre>
         </div>
@@ -606,7 +623,7 @@
         <div class="info-row"><span>Tasks &amp; Reminders (6)</span><code>create_reminder, list_reminders, complete_reminder, add_task, list_tasks, update_task_status</code></div>
         <div class="info-row"><span>Brain &amp; Vault (8)</span><code>save_note, search_notes, list_notes, save_bookmark, list_bookmarks, mark_bookmark_read, add_doc_expiry, list_doc_expiries</code></div>
         <div class="info-row"><span>Health, Career &amp; CRM (9)</span><code>log_habit, habit_streaks, log_health, health_summary, log_job_application, list_job_applications, update_job_status, upsert_contact, contacts_to_ping</code></div>
-        <div class="info-row"><span>Cross-OS Intelligence (2)</span><code>search_everything, daily_briefing</code></div>
+        <div class="info-row"><span>WhatsApp &amp; Cross-OS (5)</span><code>list_whatsapp_messages, search_whatsapp, mark_whatsapp_read, search_everything, daily_briefing</code></div>
         <div class="info-row"><span>Android Ingest</span><code id="android-ingest-url">/v1/ingest/notification</code></div>
       </div>
     </section>
@@ -671,10 +688,12 @@
     async function loadAll() {
       if (!localStorage.getItem("personalos_api_token")) return;
       try {
-        const [txs, budStatus, rems, notes, habs, tasks, subs, splitData, bms, health, jobs, docs, crm] = await Promise.all([
+        const waFilter = (document.getElementById("wa-filter")?.value || "").trim();
+        const [txs, budStatus, rems, notes, habs, tasks, subs, splitData, bms, health, jobs, docs, crm, waMsgs] = await Promise.all([
           api("/v1/transactions?limit=25"), api("/v1/budgets/status"), api("/v1/reminders"), api("/v1/notes"),
           api("/v1/habits"), api("/v1/tasks"), api("/v1/subscriptions"), api("/v1/splits"),
-          api("/v1/bookmarks"), api("/v1/health/logs"), api("/v1/jobs"), api("/v1/docs-vault"), api("/v1/contacts")
+          api("/v1/bookmarks"), api("/v1/health/logs"), api("/v1/jobs"), api("/v1/docs-vault"), api("/v1/contacts"),
+          api("/v1/whatsapp?limit=30" + (waFilter ? "&q=" + encodeURIComponent(waFilter) : ""))
         ]);
 
         const splitBal = splitData.summary || { net_balance: "0", total_owed_to_me: "0", total_i_owe: "0", balances: [] };
@@ -689,6 +708,7 @@
         document.getElementById("count-docs").textContent = docs.length;
         document.getElementById("count-jobs").textContent = jobs.length;
         document.getElementById("count-crm").textContent = overdueCrm.length;
+        document.getElementById("count-wa").textContent = waMsgs.filter(m => !m.read).length;
         document.getElementById("count-hab").textContent = habs.length;
 
         const budHtml = renderBudgetHtml(budStatus);
@@ -740,6 +760,8 @@
         document.getElementById("crm-list").innerHTML = crmHtml;
         document.getElementById("overview-crm").innerHTML = overdueCrm.slice(0, 3).map(c => `<div class="item-bar"><div><div class="item-title">Ping ${esc(c.name)}</div><div class="item-meta">${esc(c.relationship)} · ${c.days_since_contact!==null?c.days_since_contact+'d ago':'Never'}</div></div><span class="tag-pill warn">Due</span></div>`).join("");
 
+        document.getElementById("wa-list").innerHTML = waMsgs.length ? waMsgs.map(m => `<div class="item-bar"><div><div class="item-title">${esc(m.chat_name)}${m.is_group && m.sender !== m.chat_name ? ' · ' + esc(m.sender) : ''}</div><div class="item-meta">${esc(m.body)}</div><div class="item-meta">${new Date(m.received_at).toLocaleString()}</div></div>${m.read?'<span class="tag-pill good">Read</span>':`<button class="btn-pill dark sm" onclick="markWaRead(${Number(m.id)})">Read</button>`}</div>`).join("") : "<div class='empty'>No WhatsApp messages synced yet.</div>";
+
         setBanner(`Synced · ${txs.length} tx · ${tasks.length} tasks · ${rems.length} reminders · ${subs.length} bills · ${jobs.length} jobs · ${notes.length} notes · ${docs.length} docs`, "ok");
       } catch (e) { setBanner(`Sync error: ${e.message}`, "err"); }
     }
@@ -780,6 +802,8 @@
     const logHealth = () => postReload("/v1/health/logs", { metric: document.getElementById("hl-metric").value, value: parseFloat(document.getElementById("hl-val").value), notes: document.getElementById("hl-notes").value });
     const addJob = () => postReload("/v1/jobs", { company: document.getElementById("job-company").value, role: document.getElementById("job-role").value, status: document.getElementById("job-status").value, url: document.getElementById("job-url").value });
     const addContact = () => postReload("/v1/contacts", { name: document.getElementById("crm-name").value, company: document.getElementById("crm-company").value, relationship: document.getElementById("crm-rel").value, cadence_days: parseInt(document.getElementById("crm-cadence").value || "45", 10), notes: document.getElementById("crm-notes").value });
+    const markWaRead = (id = null) => postReload("/v1/whatsapp/read", id ? { message_id: id } : {}, "PATCH");
+    const importWa = () => postReload("/v1/whatsapp/import", { chat_name: document.getElementById("wa-chat").value || "WhatsApp Export", export_text: document.getElementById("wa-export").value });
 
     checkHealth();
     loadAll();

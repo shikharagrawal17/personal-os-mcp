@@ -21,7 +21,10 @@ ALLOWED_PACKAGES = {
     "com.google.android.apps.nbu.paisa.user",
     "com.phonepe.app",
     "net.one97.paytm",
+    "com.whatsapp",
+    "com.whatsapp.w4b",
 }
+WHATSAPP_PACKAGES = {"com.whatsapp", "com.whatsapp.w4b"}
 
 
 class NotificationIn(BaseModel):
@@ -30,6 +33,7 @@ class NotificationIn(BaseModel):
     text: str = ""
     posted_at: datetime
     event_id: str
+    conversation_title: str = ""
 
 
 class TransactionIn(BaseModel):
@@ -156,6 +160,16 @@ class ContactIn(BaseModel):
     notes: str = ""
 
 
+class WhatsAppReadIn(BaseModel):
+    message_id: Optional[int] = None
+    chat: Optional[str] = None
+
+
+class WhatsAppImportIn(BaseModel):
+    chat_name: str = "WhatsApp Export"
+    export_text: str
+
+
 @router.get("/health")
 def health():
     return {"status": "ok"}
@@ -165,6 +179,15 @@ def health():
 def ingest(payload: NotificationIn):
     if payload.package_name not in ALLOWED_PACKAGES:
         raise HTTPException(403, "Package not allowed; explicitly allowlist it on the server")
+    if payload.package_name in WHATSAPP_PACKAGES:
+        return services.ingest_whatsapp_message(
+            package_name=payload.package_name,
+            title=payload.title,
+            text=payload.text,
+            posted_at=payload.posted_at,
+            event_id=payload.event_id,
+            conversation_title=payload.conversation_title,
+        )
     parsed = parse_notification(payload.title, payload.text)
     if not parsed:
         return {"accepted": False, "reason": "not_recognised_or_sensitive"}
@@ -531,6 +554,23 @@ def upsert_contact_api(p: ContactIn):
     return services.upsert_contact(**p.model_dump())
 
 
+@router.get("/v1/whatsapp", dependencies=[Depends(require_api)])
+def get_whatsapp_api(limit: int = 30, chat: str = "", unread_only: bool = False, q: str = ""):
+    if q.strip():
+        return services.search_whatsapp_messages(q, limit=limit)
+    return services.list_whatsapp_messages(limit=limit, chat=chat, unread_only=unread_only)
+
+
+@router.patch("/v1/whatsapp/read", dependencies=[Depends(require_api)])
+def mark_whatsapp_read_api(p: WhatsAppReadIn):
+    return services.mark_whatsapp_read(message_id=p.message_id, chat=p.chat)
+
+
+@router.post("/v1/whatsapp/import", dependencies=[Depends(require_api)])
+def import_whatsapp_api(p: WhatsAppImportIn):
+    return services.import_whatsapp_export(chat_name=p.chat_name, export_text=p.export_text)
+
+
 @router.get("/v1/search", dependencies=[Depends(require_api)])
 def search_api(q: str = "", limit: int = 25):
     return services.search_everything(q, limit=limit)
@@ -618,6 +658,7 @@ def device_dashboard(limit: int = 25):
         "jobs": services.list_job_applications(),
         "docs": services.list_doc_expiries(),
         "contacts": services.list_contacts(),
+        "whatsapp": services.list_whatsapp_messages(limit=30),
         "briefing": services.unified_briefing(),
     }
 
@@ -710,6 +751,16 @@ def device_upsert_contact(p: ContactIn):
 @router.get("/v1/device/search", dependencies=[Depends(require_device)])
 def device_search(q: str = "", limit: int = 25):
     return services.search_everything(q, limit=limit)
+
+
+@router.get("/v1/device/whatsapp", dependencies=[Depends(require_device)])
+def device_whatsapp(limit: int = 30, chat: str = "", unread_only: bool = False):
+    return services.list_whatsapp_messages(limit=limit, chat=chat, unread_only=unread_only)
+
+
+@router.patch("/v1/device/whatsapp/read", dependencies=[Depends(require_device)])
+def device_whatsapp_read(p: WhatsAppReadIn):
+    return services.mark_whatsapp_read(message_id=p.message_id, chat=p.chat)
 
 
 @asynccontextmanager

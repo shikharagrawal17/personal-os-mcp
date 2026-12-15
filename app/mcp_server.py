@@ -500,11 +500,29 @@ def contacts_to_ping(only_overdue: bool = True) -> list:
     return services.list_contacts(only_overdue=only_overdue)
 
 
+@mcp.tool()
+def list_whatsapp_messages(limit: int = 30, chat: str = "", unread_only: bool = False) -> list:
+    """List recent personal WhatsApp messages synced from Android (filter optionally by chat name or unread_only)."""
+    return services.list_whatsapp_messages(limit=limit, chat=chat, unread_only=unread_only)
+
+
+@mcp.tool()
+def search_whatsapp(query: str, limit: int = 25) -> list:
+    """Search synced personal WhatsApp messages by contact, group chat, or message text."""
+    return services.search_whatsapp_messages(query=query, limit=limit)
+
+
+@mcp.tool()
+def mark_whatsapp_read(message_id: int = 0, chat: str = "") -> dict:
+    """Mark a WhatsApp message (by message_id), an entire chat (by chat name), or all unread WhatsApp messages as read."""
+    return services.mark_whatsapp_read(message_id=message_id if message_id > 0 else None, chat=chat or None)
+
+
 # ---------------- Cross-OS Search & Unified Briefing ----------------
 
 @mcp.tool()
 def search_everything(query: str, limit: int = 25) -> dict:
-    """Universal search across transactions, tasks, reminders, notes, bookmarks, subscriptions, splits, jobs, docs, and contacts."""
+    """Universal search across transactions, tasks, reminders, notes, bookmarks, subscriptions, splits, jobs, docs, contacts, and WhatsApp."""
     return services.search_everything(query=query, limit=limit)
 
 

@@ -191,11 +191,12 @@ class MainActivity : Activity() {
                         val docs = json.optJSONArray("docs") ?: JSONArray()
                         val jobs = json.optJSONArray("jobs") ?: JSONArray()
                         val contacts = json.optJSONArray("contacts") ?: JSONArray()
+                        val wa = json.optJSONArray("whatsapp") ?: JSONArray()
 
-                        syncBanner.text = "Synced · ${tasks.length()} task(s), ${rems.length()} reminder(s), ${txs.length()} tx, ${bookmarks.length()} link(s), ${jobs.length()} job(s)"
+                        syncBanner.text = "Synced · ${tasks.length()} task(s), ${rems.length()} reminder(s), ${txs.length()} tx, ${wa.length()} WA, ${jobs.length()} job(s)"
                         syncBanner.background = UiTheme.roundedBox(this@MainActivity, UiTheme.cPeriwinkle, 12)
                         syncBanner.setTextColor(UiTheme.cNavy)
-                        renderStatPills(tasks.length(), rems.length(), txs.length(), splits.length(), notes.length() + bookmarks.length(), docs.length(), jobs.length(), contacts.length(), habits.length(), budgets.length())
+                        renderStatPills(tasks.length(), rems.length(), txs.length(), splits.length(), notes.length() + bookmarks.length(), docs.length(), jobs.length(), contacts.length(), wa.length(), habits.length(), budgets.length())
                         renderDashboardCards()
                     } else {
                         syncBanner.text = "Sync failed (HTTP $code). Check Settings → Token."
@@ -207,7 +208,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderStatPills(
-        tasks: Int, rems: Int, txs: Int, splits: Int, brain: Int, docs: Int, jobs: Int, contacts: Int, habits: Int, budgets: Int
+        tasks: Int, rems: Int, txs: Int, splits: Int, brain: Int, docs: Int, jobs: Int, contacts: Int, wa: Int, habits: Int, budgets: Int
     ) {
         statStrip.removeAllViews()
         val items = listOf(
@@ -216,8 +217,9 @@ class MainActivity : Activity() {
             "Tx: $txs · Budgets: $budgets" to "money",
             "Splits: $splits" to "money",
             "Brain: $brain · Docs: $docs" to "brain",
+            "WA: $wa · CRM: $contacts" to "career",
             "Habits: $habits" to "health",
-            "Jobs: $jobs · CRM: $contacts" to "career"
+            "Jobs: $jobs" to "career"
         )
         for ((lbl, target) in items) {
             val p = UiTheme.tagChip(this, lbl, UiTheme.cPeriwinkle, UiTheme.cNavy)
@@ -287,6 +289,7 @@ class MainActivity : Activity() {
         val jobs = data.optJSONArray("jobs") ?: JSONArray()
         val docs = data.optJSONArray("docs") ?: JSONArray()
         val contacts = data.optJSONArray("contacts") ?: JSONArray()
+        val waMsgs = data.optJSONArray("whatsapp") ?: JSONArray()
         val briefing = data.optJSONObject("briefing")
 
         if (activeTab == "overview" && briefing != null) {
@@ -312,6 +315,7 @@ class MainActivity : Activity() {
             dashboardCardsBox.addView(buildHabitsCard(habits))
         }
         if (activeTab == "overview" || activeTab == "career") {
+            dashboardCardsBox.addView(buildWhatsAppCard(waMsgs, limit = if (activeTab == "overview") 4 else 25))
             dashboardCardsBox.addView(buildJobsCard(jobs, limit = if (activeTab == "overview") 4 else 25))
             dashboardCardsBox.addView(buildContactsCard(contacts, limit = if (activeTab == "overview") 4 else 25))
         }
@@ -1032,6 +1036,61 @@ class MainActivity : Activity() {
         return card
     }
 
+    private fun buildWhatsAppCard(waMsgs: JSONArray, limit: Int): LinearLayout {
+        val card = UiTheme.cardContainer(this)
+        buildSectionHeader(card, "WhatsApp Sync", "Personal messages synced from phone", "Mark All Read") {
+            postDeviceJson("/v1/device/whatsapp/read", JSONObject(), method = "PATCH") {
+                Toast.makeText(this, "WhatsApp marked read", Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (waMsgs.length() == 0) {
+            card.addView(TextView(this).apply {
+                text = "No WhatsApp messages synced yet. Enable WhatsApp in Settings → Notification Ingestion Apps."
+                textSize = 13.5f
+                setTextColor(UiTheme.cMuted)
+                setPadding(0, UiTheme.dp(this@MainActivity, 10), 0, 0)
+            })
+            return card
+        }
+        for (i in 0 until minOf(waMsgs.length(), limit)) {
+            val m = waMsgs.getJSONObject(i)
+            val id = m.getInt("id")
+            val row = UiTheme.itemRow(this)
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val chat = m.optString("chat_name", "WhatsApp")
+            val sender = m.optString("sender", "")
+            val header = if (m.optBoolean("is_group", false) && sender.isNotBlank() && sender != chat) "$chat · $sender" else chat
+            left.addView(TextView(this).apply {
+                text = header
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 14f
+                setTextColor(UiTheme.cCharcoal)
+            })
+            left.addView(TextView(this).apply {
+                text = m.optString("body", "")
+                textSize = 12.5f
+                setTextColor(UiTheme.cMuted)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            line.addView(left)
+            if (!m.optBoolean("read", false)) {
+                line.addView(UiTheme.compactPill(this, "Read", UiTheme.cNavy, UiTheme.cCanvas) {
+                    postDeviceJson("/v1/device/whatsapp/read", JSONObject().put("message_id", id), method = "PATCH") {
+                        Toast.makeText(this, "Marked read", Toast.LENGTH_SHORT).show()
+                    }
+                })
+            }
+            row.addView(line)
+            card.addView(row)
+        }
+        return card
+    }
+
     private fun buildContactsCard(contacts: JSONArray, limit: Int): LinearLayout {
         val card = UiTheme.cardContainer(this)
         buildSectionHeader(card, "Personal CRM", "People & catch-up cadence", "+ Person") { showContactDialog() }
@@ -1259,7 +1318,7 @@ class MainActivity : Activity() {
                             } else {
                                 val j = JSONObject(b)
                                 val resObj = j.optJSONObject("results") ?: j
-                                val summary = listOf("transactions", "tasks", "reminders", "notes", "bookmarks", "jobs", "docs", "contacts")
+                                val summary = listOf("transactions", "tasks", "reminders", "notes", "bookmarks", "jobs", "docs", "contacts", "whatsapp")
                                     .mapNotNull { k ->
                                         val arr = resObj.optJSONArray(k)
                                         if (arr != null && arr.length() > 0) "$k: ${arr.length()}" else null

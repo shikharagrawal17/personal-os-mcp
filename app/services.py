@@ -1,3 +1,5 @@
+import hashlib
+import re
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -20,6 +22,7 @@ from .models import (
     Subscription,
     Task,
     Transaction,
+    WhatsAppMessage,
 )
 
 CADENCE_DAYS = {"weekly": 7, "monthly": 30, "quarterly": 90, "yearly": 365}
@@ -662,6 +665,232 @@ def compute_habit_streaks() -> List[Dict[str, Any]]:
         return results
 
 
+# ---------------- WhatsApp Sync ----------------
+
+_WA_NOISE = re.compile(
+    r"^(?:checking for new messages|whatsapp web is currently active|\d+\s+new messages?|\d+\s+messages? from \d+ chats?|incoming (?:voice|video) call|ongoing (?:voice|video) call)$",
+    re.I,
+)
+_WA_OTP = re.compile(r"\b(?:otp|one.?time password|verification code|authentication code|do not share)\b", re.I)
+_WA_COUNT_SUFFIX = re.compile(r"\s*\(\d+\s+messages?\)$", re.I)
+_WA_EXPORT_LINE = re.compile(
+    r"^(?:\[)?(\d{1,2}/\d{1,2}/\d{2,4}),\s+(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[apAP][mM])?)(?:\])?(?:\s+-\s+|\s+)([^:]{1,120}):\s+(.*)$"
+)
+
+
+def _wa_dict(r: WhatsAppMessage) -> Dict[str, Any]:
+    return {
+        "id": r.id,
+        "chat_name": r.chat_name,
+        "sender": r.sender,
+        "is_group": r.is_group,
+        "body": r.body,
+        "package_name": r.package_name,
+        "read": r.read,
+        "received_at": r.received_at.isoformat() if r.received_at else None,
+    }
+
+
+def _parse_wa_header(title: str, conversation_title: str = "") -> Dict[str, Any]:
+    raw_title = _WA_COUNT_SUFFIX.sub("", (title or "").strip())
+    conv = _WA_COUNT_SUFFIX.sub("", (conversation_title or "").strip())
+    if conv and raw_title and conv.lower() != raw_title.lower():
+        if raw_title.lower().startswith(conv.lower() + ":"):
+            sender = raw_title[len(conv) + 1:].strip() or conv
+            return {"chat_name": conv[:180], "sender": sender[:140], "is_group": True}
+        return {"chat_name": conv[:180], "sender": raw_title[:140], "is_group": True}
+    if ": " in raw_title:
+        chat_part, sender_part = raw_title.split(": ", 1)
+        if chat_part.strip() and sender_part.strip():
+            return {"chat_name": chat_part.strip()[:180], "sender": sender_part.strip()[:140], "is_group": True}
+    name = (conv or raw_title or "WhatsApp")[:140]
+    return {"chat_name": name[:180], "sender": name, "is_group": False}
+
+
+def ingest_whatsapp_message(
+    *,
+    package_name: str,
+    title: str,
+    text: str,
+    posted_at: datetime,
+    event_id: str,
+    conversation_title: str = "",
+) -> Dict[str, Any]:
+    body = (text or "").strip()
+    if not body or _WA_NOISE.match(body) or _WA_OTP.search(f"{title} {body}"):
+        return {"accepted": False, "reason": "noise_or_sensitive"}
+
+    parsed = _parse_wa_header(title, conversation_title)
+    when = posted_at if posted_at.tzinfo else posted_at.replace(tzinfo=timezone.utc)
+    eid = (event_id or "").strip()[:240]
+    if not eid:
+        eid = hashlib.sha256(f"{parsed['chat_name']}|{parsed['sender']}|{body}|{when.isoformat()}".encode("utf-8")).hexdigest()
+
+    with SessionLocal() as db:
+        if db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.event_id == eid)):
+            return {"accepted": False, "reason": "duplicate"}
+
+        recent_dup = db.scalar(
+            select(WhatsAppMessage).where(
+                WhatsAppMessage.chat_name == parsed["chat_name"],
+                WhatsAppMessage.sender == parsed["sender"],
+                WhatsAppMessage.body == body,
+                WhatsAppMessage.received_at >= when - timedelta(minutes=2),
+                WhatsAppMessage.received_at <= when + timedelta(minutes=2),
+            )
+        )
+        if recent_dup:
+            return {"accepted": False, "reason": "duplicate"}
+
+        raw_body = "[redacted]" if settings.redact_raw_notifications else body[:4000]
+        row = WhatsAppMessage(
+            event_id=eid,
+            package_name=package_name[:80],
+            chat_name=parsed["chat_name"],
+            sender=parsed["sender"],
+            is_group=parsed["is_group"],
+            body=raw_body,
+            read=False,
+            received_at=when,
+        )
+        db.add(row)
+
+        crm_updated = False
+        if not parsed["is_group"]:
+            contact = db.scalar(select(Contact).where(func.lower(Contact.name) == parsed["sender"].lower()))
+            if contact and (contact.last_contacted is None or when.date() > contact.last_contacted):
+                contact.last_contacted = when.date()
+                crm_updated = True
+
+        db.commit()
+        db.refresh(row)
+        return {
+            "accepted": True,
+            "kind": "whatsapp",
+            "id": row.id,
+            "chat_name": row.chat_name,
+            "sender": row.sender,
+            "is_group": row.is_group,
+            "crm_updated": crm_updated,
+        }
+
+
+def list_whatsapp_messages(limit: int = 30, chat: str = "", unread_only: bool = False) -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        stmt = select(WhatsAppMessage).order_by(WhatsAppMessage.received_at.desc(), WhatsAppMessage.id.desc())
+        if unread_only:
+            stmt = stmt.where(WhatsAppMessage.read.is_(False))
+        if chat.strip():
+            like = f"%{chat.strip()}%"
+            stmt = stmt.where(or_(WhatsAppMessage.chat_name.ilike(like), WhatsAppMessage.sender.ilike(like)))
+        rows = db.scalars(stmt.limit(min(max(limit, 1), 200))).all()
+        return [_wa_dict(r) for r in rows]
+
+
+def search_whatsapp_messages(query: str, limit: int = 25) -> List[Dict[str, Any]]:
+    q = query.strip()
+    if not q:
+        return []
+    like = f"%{q}%"
+    with SessionLocal() as db:
+        rows = db.scalars(
+            select(WhatsAppMessage)
+            .where(
+                or_(
+                    WhatsAppMessage.chat_name.ilike(like),
+                    WhatsAppMessage.sender.ilike(like),
+                    WhatsAppMessage.body.ilike(like),
+                )
+            )
+            .order_by(WhatsAppMessage.received_at.desc(), WhatsAppMessage.id.desc())
+            .limit(min(max(limit, 1), 100))
+        ).all()
+        return [_wa_dict(r) for r in rows]
+
+
+def mark_whatsapp_read(message_id: Optional[int] = None, chat: Optional[str] = None) -> Dict[str, Any]:
+    with SessionLocal() as db:
+        count = 0
+        if message_id is not None and message_id > 0:
+            row = db.get(WhatsAppMessage, message_id)
+            if not row:
+                return {"updated": False, "error": "Message not found"}
+            if not row.read:
+                row.read = True
+                count = 1
+        elif chat and chat.strip():
+            rows = db.scalars(
+                select(WhatsAppMessage).where(
+                    WhatsAppMessage.read.is_(False),
+                    func.lower(WhatsAppMessage.chat_name) == chat.strip().lower(),
+                )
+            ).all()
+            for r in rows:
+                r.read = True
+                count += 1
+        else:
+            rows = db.scalars(select(WhatsAppMessage).where(WhatsAppMessage.read.is_(False))).all()
+            for r in rows:
+                r.read = True
+                count += 1
+        db.commit()
+        return {"updated": True, "marked_read": count}
+
+
+def _parse_wa_export_dt(date_s: str, time_s: str) -> datetime:
+    clean_t = time_s.strip().upper().replace("\u202f", " ")
+    for dfmt in ("%d/%m/%y", "%d/%m/%Y", "%m/%d/%y", "%m/%d/%Y"):
+        for tfmt in ("%I:%M %p", "%I:%M:%S %p", "%H:%M", "%H:%M:%S"):
+            try:
+                return datetime.strptime(f"{date_s.strip()} {clean_t}", f"{dfmt} {tfmt}").replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+    return datetime.now(timezone.utc)
+
+
+def import_whatsapp_export(chat_name: str, export_text: str) -> Dict[str, Any]:
+    clean_chat = (chat_name or "WhatsApp Export").strip()[:180]
+    lines = (export_text or "").splitlines()
+    parsed_msgs: List[Dict[str, Any]] = []
+    for line in lines:
+        m = _WA_EXPORT_LINE.match(line.strip())
+        if m:
+            dt = _parse_wa_export_dt(m.group(1), m.group(2))
+            sender = m.group(3).strip()[:140]
+            body = m.group(4).strip()
+            if body and body != "<Media omitted>" and not _WA_OTP.search(body):
+                parsed_msgs.append({"dt": dt, "sender": sender, "body": body})
+        elif parsed_msgs and line.strip():
+            parsed_msgs[-1]["body"] += "\n" + line.strip()
+
+    inserted = 0
+    skipped = 0
+    is_group = len({m["sender"].lower() for m in parsed_msgs}) > 2
+    with SessionLocal() as db:
+        for idx, item in enumerate(parsed_msgs[:500]):
+            eid = "wa-export:" + hashlib.sha256(
+                f"{clean_chat}|{item['dt'].isoformat()}|{item['sender']}|{item['body']}|{idx}".encode("utf-8")
+            ).hexdigest()[:40]
+            if db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.event_id == eid)):
+                skipped += 1
+                continue
+            db.add(
+                WhatsAppMessage(
+                    event_id=eid,
+                    package_name="com.whatsapp.export",
+                    chat_name=clean_chat,
+                    sender=item["sender"],
+                    is_group=is_group,
+                    body=item["body"][:4000],
+                    read=True,
+                    received_at=item["dt"],
+                )
+            )
+            inserted += 1
+        db.commit()
+    return {"imported": inserted, "skipped": skipped, "chat_name": clean_chat}
+
+
 # ---------------- Cross-OS Universal Search & Unified Briefing ----------------
 
 def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
@@ -701,6 +930,11 @@ def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
         contacts = db.scalars(
             select(Contact).where(or_(Contact.name.ilike(like), Contact.company.ilike(like), Contact.notes.ilike(like))).limit(cap)
         ).all()
+        wa_msgs = db.scalars(
+            select(WhatsAppMessage).where(
+                or_(WhatsAppMessage.chat_name.ilike(like), WhatsAppMessage.sender.ilike(like), WhatsAppMessage.body.ilike(like))
+            ).order_by(WhatsAppMessage.received_at.desc()).limit(cap)
+        ).all()
 
     results = {
         "transactions": [{"id": r.id, "merchant": r.merchant, "amount": str(r.amount), "category": r.category} for r in txs],
@@ -713,6 +947,7 @@ def search_everything(query: str, limit: int = 25) -> Dict[str, Any]:
         "jobs": [_job_dict(r) for r in jobs],
         "docs": [_doc_dict(r) for r in docs],
         "contacts": [_contact_dict(r) for r in contacts],
+        "whatsapp": [_wa_dict(r) for r in wa_msgs],
     }
     non_empty = {k: v for k, v in results.items() if v}
     total = sum(len(v) for v in non_empty.values())
@@ -745,6 +980,7 @@ def unified_briefing() -> Dict[str, Any]:
         "active_jobs": [j for j in list_job_applications("all") if j["status"] in ("applied", "oa", "interview", "offer")][:8],
         "expiring_docs": list_doc_expiries(within_days=30),
         "contacts_to_ping": list_contacts(only_overdue=True)[:8],
+        "unread_whatsapp": list_whatsapp_messages(limit=10, unread_only=True),
         "pinned_notes": [{"id": n.id, "title": n.title} for n in pinned],
         "habits": compute_habit_streaks(),
         "health_summary": health_summary(days=7)["averages"],

@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit
 class NotificationCaptureService : NotificationListenerService() {
 
     private val otpPattern = Regex("(?i)\\b(otp|one.?time password|verification code|authentication code|do not share)\\b")
+    private val waNoisePattern = Regex("(?i)^(checking for new messages|whatsapp web is currently active|\\d+\\s+new messages?|\\d+\\s+messages? from \\d+ chats?|incoming (?:voice|video) call|ongoing (?:voice|video) call)$")
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName !in Config.enabledPackages(this)) return
@@ -27,10 +28,12 @@ class NotificationCaptureService : NotificationListenerService() {
 
         val extras = sbn.notification.extras ?: return
         val title = extras.getCharSequence("android.title")?.toString().orEmpty()
+        val convTitle = extras.getCharSequence("android.conversationTitle")?.toString().orEmpty()
         val bigText = extras.getCharSequence("android.bigText")?.toString()
         val textLine = extras.getCharSequence("android.text")?.toString()
         val lines = extras.getCharSequenceArray("android.textLines")?.joinToString(" ") { it.toString() }
 
+        val isWhatsapp = sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b"
         val body = listOfNotNull(
             bigText?.takeIf { it.isNotBlank() },
             textLine?.takeIf { it.isNotBlank() },
@@ -38,6 +41,7 @@ class NotificationCaptureService : NotificationListenerService() {
         ).firstOrNull().orEmpty()
 
         if ((title.isBlank() && body.isBlank()) || otpPattern.containsMatchIn("$title $body")) return
+        if (isWhatsapp && waNoisePattern.matches(body.trim())) return
 
         val base = Config.url(this)
         val token = Config.token(this)
@@ -52,6 +56,7 @@ class NotificationCaptureService : NotificationListenerService() {
             "package_name" to sbn.packageName,
             "title" to title.take(200),
             "text" to body.take(2000),
+            "conversation_title" to convTitle.take(180),
             "posted_at" to Instant.ofEpochMilli(sbn.postTime).toString(),
             "event_id" to eventId
         )

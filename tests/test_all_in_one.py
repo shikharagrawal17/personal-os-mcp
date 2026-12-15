@@ -201,9 +201,79 @@ def test_rest_search_briefing_and_device_dashboard(client):
     assert len(dev_search.json()["results"]["docs"]) >= 1
 
 
-def test_mcp_tools_all_36_registered_and_working():
+def test_whatsapp_ingest_crm_export_and_read(client):
+    # Direct WhatsApp message from existing CRM contact "Meera" updates last_contacted
+    wa1 = client.post(
+        "/v1/ingest/notification",
+        headers=DEV_HDR,
+        json={
+            "package_name": "com.whatsapp",
+            "title": "Meera",
+            "text": "Hey Shikhar, let us catch up this Friday at 5pm!",
+            "posted_at": f"{date.today().isoformat()}T10:15:00Z",
+            "event_id": "wa-evt-1",
+        },
+    )
+    assert wa1.status_code == 200
+    assert wa1.json()["accepted"] is True
+    assert wa1.json()["crm_updated"] is True
+
+    # Group message with conversation_title
+    wa_grp = client.post(
+        "/v1/ingest/notification",
+        headers=DEV_HDR,
+        json={
+            "package_name": "com.whatsapp",
+            "title": "Flatmates: Rohan",
+            "conversation_title": "Flatmates",
+            "text": "Paid the WiFi bill Rs 1200",
+            "posted_at": f"{date.today().isoformat()}T11:00:00Z",
+            "event_id": "wa-evt-2",
+        },
+    )
+    assert wa_grp.status_code == 200
+    assert wa_grp.json()["is_group"] is True
+    assert wa_grp.json()["sender"] == "Rohan"
+
+    # Noise and OTP filtered out
+    wa_noise = client.post(
+        "/v1/ingest/notification",
+        headers=DEV_HDR,
+        json={
+            "package_name": "com.whatsapp",
+            "title": "WhatsApp",
+            "text": "Checking for new messages",
+            "posted_at": f"{date.today().isoformat()}T11:05:00Z",
+            "event_id": "wa-evt-noise",
+        },
+    )
+    assert wa_noise.json()["accepted"] is False
+
+    # Chat export import
+    imp = client.post(
+        "/v1/whatsapp/import",
+        headers=API_HDR,
+        json={
+            "chat_name": "Study Group",
+            "export_text": "15/12/26, 9:30 am - Aarav: CFA mock test at 7pm\n15/12/26, 9:32 am - Shikhar: Works for me",
+        },
+    )
+    assert imp.status_code == 200
+    assert imp.json()["imported"] == 2
+
+    # Query, dashboard, and mark read
+    wa_list = client.get("/v1/whatsapp?q=Friday", headers=API_HDR).json()
+    assert len(wa_list) >= 1
+    assert "whatsapp" in client.get("/v1/device/dashboard", headers=DEV_HDR).json()
+    assert len(client.get("/v1/device/whatsapp?unread_only=true", headers=DEV_HDR).json()) >= 2
+    read_res = client.patch("/v1/device/whatsapp/read", headers=DEV_HDR, json={"chat": "Flatmates"}).json()
+    assert read_res["updated"] is True
+    assert read_res["marked_read"] >= 1
+
+
+def test_mcp_tools_all_39_registered_and_working():
     if _REGISTERED_TOOLS:
-        assert len(_REGISTERED_TOOLS) == 36
+        assert len(_REGISTERED_TOOLS) == 39
 
     t = mcp_server.add_task("Prepare system design", project="Interviews", priority="P1")
     assert t["id"] > 0
@@ -228,5 +298,10 @@ def test_mcp_tools_all_36_registered_and_working():
 
     res = mcp_server.search_everything("FastAPI")
     assert len(res["results"]["bookmarks"]) >= 1
+    wa_hits = mcp_server.search_whatsapp("Friday")
+    assert len(wa_hits) >= 1
+    assert len(mcp_server.list_whatsapp_messages(limit=10)) >= 1
+    assert mcp_server.mark_whatsapp_read(message_id=wa_hits[0]["id"])["updated"] is True
     brief = mcp_server.daily_briefing()
     assert "generated_at" in brief
+    assert "unread_whatsapp" in brief

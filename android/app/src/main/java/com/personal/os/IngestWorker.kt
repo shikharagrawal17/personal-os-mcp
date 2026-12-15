@@ -27,6 +27,7 @@ class IngestWorker(
         val pkg = inputData.getString("package_name") ?: return Result.failure()
         val title = inputData.getString("title").orEmpty()
         val text = inputData.getString("text").orEmpty()
+        val convTitle = inputData.getString("conversation_title").orEmpty()
         val postedAt = inputData.getString("posted_at") ?: return Result.failure()
         val eventId = inputData.getString("event_id") ?: return Result.failure()
 
@@ -34,6 +35,7 @@ class IngestWorker(
             put("package_name", pkg)
             put("title", title.take(200))
             put("text", text.take(2000))
+            put("conversation_title", convTitle.take(180))
             put("posted_at", postedAt)
             put("event_id", eventId)
         }
