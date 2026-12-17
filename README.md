@@ -34,9 +34,12 @@ Served at `/` ([`app/static/index.html`](app/static/index.html) with [`app/stati
 - **Ecosystem Continuity (8):** `get_clipboard`, `set_clipboard`, `send_handoff`, `list_handoffs`, `list_devices`, `ping_device`, `list_drops`, `list_mirrored_notifications`
 - **Cross-OS (2):** `search_everything`, `daily_briefing`
 
-## Mac Companion (`mac/`)
-Two lightweight native options sharing `~/.config/shikharos/config.json`:
-- **Native macOS Menu Bar App (`mac/ShikharOSMenu.swift`):** Build with `./mac/build_menubar.sh` and launch `./mac/build/ShikharOSMenu` for one-click Clipboard copy/auto-sync, pending Handoffs, Connected Devices battery status, and Ping controls right from your Mac menu bar.
+## Mac Productivity Suite (`mac/`)
+Lightweight native AppKit apps sharing `~/.config/shikharos/config.json` (compile all four in seconds with `./mac/build_all.sh`):
+- **Continuity Hub (`mac/ShikharOSMenu.swift` → `mac/build/ShikharOSMenu`):** Live SSE Menu Bar hub (`❖ OS`) for bi-directional Universal Clipboard (`NSPasteboard.changeCount`), pending Handoffs, active browser tab handoff, AirDrop file drops, phone alert mirroring, battery telemetry, and Find My Ping alerts.
+- **Quick Command Spotlight (`mac/ShikharOSSpotlight.swift` → `mac/build/ShikharOSSpotlight`):** Global `⌥Space` floating command bar (`⌘OS`) — capture tasks (`t Review PR @Work !P0`), exact-alarm Android reminders (`r Call recruiter in 30m`), expenses (`e 420 Blue Tokai`), notes (`n Idea | body`), bookmarks (`b`), Handoffs (`h`), or universal search (`? keyword`).
+- **Deep Work Focus Timer (`mac/ShikharOSFocus.swift` → `mac/build/ShikharOSFocus`):** Menu bar Pomodoro/deep-work sprint timer (`⏱ 25:00` / `50m`) that locks onto any open ShikharOS Task and auto-logs completed sprints to your daily **`Deep Work`** habit streak (zero idle timers when stopped).
+- **Drop Shelf & Screenshot Auto-AirDrop (`mac/ShikharOSShelf.swift` → `mac/build/ShikharOSShelf`):** Uses kernel `kqueue` events (`0%` polling) on your screenshot folder to auto-AirDrop new screenshots (`Cmd+Shift+3/4/5`) to Android & Web, plus a floating drag-and-drop shelf (`📦 Shelf`).
 - **Headless Continuity Daemon & CLI (`mac/continuity_agent.py`):** Zero-dependency Python 3 daemon supporting real-time SSE + bidirectional `pbcopy`/`pbpaste` sync, active Safari/Chrome/Arc tab handoffs (`handoff --tab`), Find My ping sounds, and `LaunchAgent` autostart:
   ```bash
   python3 mac/continuity_agent.py configure
